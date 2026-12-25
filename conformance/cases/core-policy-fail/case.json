@@ -1,0 +1,17 @@
+{
+  "format": "evidweft.conformance-case/v1",
+  "id": "core-policy-fail",
+  "level": "core",
+  "description": "fail-verdict audit bundle rejected by policy requiring pass",
+  "now": "2026-12-25T12:05:00Z",
+  "policy": "policy.json",
+  "trustKeys": [
+    "trustgate"
+  ],
+  "expected": {
+    "ok": false,
+    "anyOf": [
+      "E_POLICY_FACT"
+    ]
+  }
+}

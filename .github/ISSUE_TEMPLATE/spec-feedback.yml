@@ -1,0 +1,26 @@
+name: Spec feedback
+description: Suggest a clarification, interop mapping, or challenge an assumption in SPEC / conformance contract.
+title: "[spec] "
+labels: ["spec"]
+body:
+  - type: input
+    id: section
+    attributes:
+      label: SPEC / document section
+      placeholder: "SPEC.md §15.4; conformance/verifier-contract.md §2"
+  - type: textarea
+    id: issue
+    attributes:
+      label: What is ambiguous, wrong, or missing?
+      description: Please distinguish implementation bug vs spec ambiguity vs deliberate limit.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed wording or change
+  - type: textarea
+    id: interop
+    attributes:
+      label: Standards/interop relevance (optional)
+      description: e.g. DSSE/in-toto, W3C VC, SLSA, SCITT, NIST/ISO mapping

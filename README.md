@@ -5,7 +5,7 @@ gates, receipts and model/tool identity into a signed, content-addressed
 **assurance certificate** with explicit scope, assumptions, unknowns, freshness,
 delegation, continuity and disclosure primitives.
 
-> **Preview 0.2.1 — unaudited. Evidence is not truth.** Evidweft proves *who
+> **Preview 0.3.0 — unaudited. Evidence is not truth.** Evidweft proves *who
 > asserted what, over which exact bytes, with which recomputable claims, under
 > which assumptions and policy*. It does not prove a model's intent, replace a
 > runtime gate, or make a legal/compliance determination. Read
@@ -51,6 +51,15 @@ Three questions a certificate must keep separate:
 3. **Assurance & scope** — at what level, for which actions, with which
    assumptions, until when, and what remains unknown?
 
+## What is new in 0.3.0 — standards & external-validation kit
+
+- **External verifier conformance kit**: `conformance/verifier-contract.md` + `conformance/cases/` (8 core + 2 extended) + `conformance/verifier-harness.mjs`; any implementation can run `--verifier "<cmd>" --level core|extended --json`. Reference: Node 8/8 core & 10/10 extended; Python 8/8 core.
+- **External validation ledger**: [`EXTERNAL-VALIDATION.md`](EXTERNAL-VALIDATION.md) — **currently 0 independent third-party runs, 0 audits, 0 third-party implementations**; issue templates for external reports/spec feedback; submission rules and independence criteria.
+- **DSSE / in-toto interop (implemented)**: `evidweft dsse-export|dsse-verify`; in-toto Statement v1 with `predicateType: urn:evidweft:certificate:v1`, DSSE `application/vnd.in-toto+json`, Ed25519 over DSSE PAE; subject sha256 = certificate digest. See [`standards/interop-profile.md`](standards/interop-profile.md) (candidate; **not submitted/registered**; VC mapping is proposal only; no third-party in-toto verification yet).
+- **Standards plan**: [`standards/engagement-plan.md`](standards/engagement-plan.md) — prerequisites/venues; **nothing submitted, no liaison/endorsement**.
+- CI: case build + harness for Node core/extended + Python core. Tests **19**; npm still not published; Sigstore workflow unchanged.
+- **Honest gap**: external validation is still empty — the kit makes it easy, but we cannot manufacture third-party adoption.
+
 ## What is new in 0.2.0 (feature release)
 
 - **4 more adapters**: `agent-supply` (E2 digest/consistency; **E3** Ed25519 with `--trust-key agent-supply=...`), `omni-receipt` (E2 evidenceId/guard chain/anchor/witness structure; **E3 only** embedded agent-supply Ed25519; ES256 receipt/approval/anchor/witness/timestamp **not** verified), `omni-guard` (E2 report contentDigest; **E3 not supported**), `agent-sandbox` (E2 predicate/hash linkage; **E3 not supported**). Fixtures in `examples/vendor/`, provenance in `PROVENANCE.md`.
@@ -74,7 +83,7 @@ Three questions a certificate must keep separate:
 | Selective disclosure (salted commitment/reveal) | ✅ primitive; **not** ZK, not encryption, not yet embedded in certificates |
 | Human report (`report.md`) with assumptions/unknowns/limits/right-of-reply | ✅ |
 | CLI: keygen, issue, verify, witness, witness-verify, delegation-verify, commit, reveal | ✅ |
-| Tests (`node --test`) | **18 tests** (11 core + 7 advanced: new adapters, graph, revocation, counter-evidence, witness quorum, transparency, CLI) |
+| Tests (`node --test`) | **19 tests** (11 core + 8 advanced: adapters, graph, revocation, counter-evidence, witness quorum, transparency, DSSE, CLI) |
 | Package / GitHub Release | source + signed release assets (see Releases) |
 | Python verifier (`verifiers/`) | ✅ subset (see SPEC §15.5) |
 | Browser verifier harness (`verifiers/browser/`) | ✅ ES module + HTML; automated under Node |
@@ -96,7 +105,7 @@ Requires **Node ≥ 22.18** (WebCrypto Ed25519). No runtime dependencies.
 ```bash
 git clone https://github.com/jiangyilun666/evidweft.git
 cd evidweft
-node --test                     # 18 tests
+node --test                     # 19 tests
 node scripts/demo.mjs           # verify committed pass/fail bundles + witness
 ```
 
@@ -191,6 +200,8 @@ evidweft rebut --certificate <c> --claim <selector> --statement <text> --key <re
 evidweft log-append --log <log.json> --certificate <c> --key <log.key.json> [--name] [--now <ISO>]
 evidweft log-cosign --log <log.json> --key <witness.key.json> [--name] [--now <ISO>]
 evidweft log-verify --log <log.json> --log-key <log.pub.json> [--witness-key <pub>]... [--threshold <N>] [--certificate <c>] [--json]
+evidweft dsse-export --bundle <bundle> --key <issuer.key.json> --out <dsse.json>
+evidweft dsse-verify --envelope <dsse.json> --public-key <issuer.pub.json> [--json]
 evidweft commit --value <text> [--salt <hex>] [--json]
 evidweft reveal --value <text> --salt <hex> --commitment <hex> [--json]
 evidweft version | help
@@ -275,13 +286,13 @@ src/delegation.mjs       signed attenuated delegation chain
 src/disclosure.mjs       salted commitment/reveal
 src/keys.mjs             demo key file helpers
 examples/                vendored evidence, demo keys, bundles, policy
-test/evidweft.test.mjs + test/advanced.test.mjs   18 tests
+test/evidweft.test.mjs + test/advanced.test.mjs   19 tests
 SPEC.md / THREAT-MODEL.md / NAMING.md / SECURITY.md / CHANGELOG.md
 ```
 
 ## Verification status & honest limits
 
-- `node --test`: **18 pass**; `node scripts/demo.mjs`: pass/fail/stale/drift/
+- `node --test`: **19 pass**; `node scripts/demo.mjs`: pass/fail/stale/drift/
   witness checks; CI runs both.
 - This is a **preview, not audited**; no SLA, no certification.
 - The demo evidence is synthetic/curated: TrustGate demo evidence is the

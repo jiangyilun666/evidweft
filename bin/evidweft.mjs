@@ -17,6 +17,7 @@ import { createRevocationList } from '../src/revocation.mjs';
 import { createCounterEvidence } from '../src/counterevidence.mjs';
 import { verifyWitnessQuorum } from '../src/witness.mjs';
 import { appendTransparency, cosignCheckpoint, verifyTransparencyLog } from '../src/transparency.mjs';
+import { exportDsse, verifyDsse } from '../src/dsse.mjs';
 
 const VERSION = '0.1.0';
 
@@ -60,6 +61,8 @@ USAGE
   evidweft log-verify --log <log.json> --log-key <log.pub.json>
                    [--witness-key <w.pub.json>]... [--threshold <N>]
                    [--certificate <certificate.json>] [--json]
+  evidweft dsse-export --bundle <bundle-dir> --key <issuer.key.json> --out <dsse.json>
+  evidweft dsse-verify --envelope <dsse.json> --public-key <issuer.pub.json> [--json]
   evidweft version | help
 
 ADAPTERS
@@ -377,6 +380,29 @@ async function cmdLogVerify(argv) {
   return res.ok ? 0 : 1;
 }
 
+async function cmdDsseExport(argv) {
+  const { opts } = parse(argv, []);
+  if (!opts.bundle || !opts.key || !opts.out) { process.stderr.write('dsse-export: --bundle, --key and --out are required\n'); return 2; }
+  const cert = JSON.parse(readFileSync(resolve(opts.bundle, 'certificate.json'), 'utf8'));
+  const key = loadPrivateKey(opts.key);
+  const env = await exportDsse({ certificate: cert, key });
+  mkdirSync(dirname(resolve(opts.out)), { recursive: true });
+  writeFileSync(resolve(opts.out), JSON.stringify(env, null, 2) + '\n');
+  process.stdout.write(`DSSE envelope written: ${opts.out} (payloadType ${env.payloadType}, signatures ${env.signatures.length})\n`);
+  return 0;
+}
+
+async function cmdDsseVerify(argv) {
+  const { opts } = parse(argv, ['json']);
+  if (!opts.envelope || !opts['public-key']) { process.stderr.write('dsse-verify: --envelope and --public-key are required\n'); return 2; }
+  const env = JSON.parse(readFileSync(resolve(opts.envelope), 'utf8'));
+  const pub = loadPublicKey(opts['public-key']);
+  const res = await verifyDsse({ envelope: env, publicKey: pub.publicKey });
+  if (opts.json) process.stdout.write(JSON.stringify(res, null, 2) + '\n');
+  else { process.stdout.write(`${res.ok ? 'VERIFIED' : 'REJECTED'} — DSSE ${res.ok ? 'signature + in-toto statement' : 'verification failed'}${res.certificateDigest ? ' · certificate ' + res.certificateDigest.slice(0, 16) + '…' : ''}\n`); for (const e of res.errors) process.stdout.write(`  - ${e.code}: ${e.message}\n`); }
+  return res.ok ? 0 : 1;
+}
+
 async function cmdCommit(argv) {
   const { opts } = parse(argv, ['json']);
   if (opts.value === undefined) { process.stderr.write('commit: --value is required\n'); return 2; }
@@ -416,6 +442,8 @@ async function main() {
   if (sub === 'log-append') return cmdLogAppend(rest);
   if (sub === 'log-cosign') return cmdLogCosign(rest);
   if (sub === 'log-verify') return cmdLogVerify(rest);
+  if (sub === 'dsse-export') return cmdDsseExport(rest);
+  if (sub === 'dsse-verify') return cmdDsseVerify(rest);
   if (sub === 'commit') return cmdCommit(rest);
   if (sub === 'reveal') return cmdReveal(rest);
   if (sub === 'delegation-verify') return cmdDelegationVerify(rest);

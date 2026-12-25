@@ -19,6 +19,21 @@ Node. At 0.2.0: **16/16 mutants rejected**, 4 parity checks, 0 unexpected.
 
 See [results.json](results.json) and [RESULTS.md](RESULTS.md).
 
+## External verifier harness (public, language-neutral)
+
+```bash
+node conformance/build-cases.mjs   # regenerate cases/cases from demo bundles
+node conformance/verifier-harness.mjs --verifier "node bin/evidweft.mjs verify" --level core      # 8/8
+node conformance/verifier-harness.mjs --verifier "node bin/evidweft.mjs verify" --level extended  # 10/10
+node conformance/verifier-harness.mjs --verifier "python verifiers/evidweft_verify.py" --level core # 8/8
+node conformance/verifier-harness.mjs --verifier "<your verifier>" --level core --json
+```
+
+- **Contract:** [verifier-contract.md](verifier-contract.md) — CLI, JSON output, levels, stable error codes.
+- **Cases:** `conformance/cases/` (`index.json` + per-case bundles/keys/policy/revocations/rebuttal). 8 core + 2 extended.
+- **Third-party status:** [EXTERNAL-VALIDATION.md](../EXTERNAL-VALIDATION.md) — currently **0 independent runs**; maintainer's own Node/Python runs are not counted as external. Submit via the **External verification report** issue template.
+- **Honest limits:** synthetic demo bundles; harness checks the contract subset, not witness/transparency/delegation/DSSE/performance; a pass is not certification.
+
 ## Honest scope
 
 - **This is self-red-teaming by the reference implementation**, not an

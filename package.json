@@ -1,6 +1,6 @@
 {
   "name": "evidweft",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Evidweft — the Trust & Evidence Fabric for AI agents: compose existing evidence into signed, content-addressed assurance certificates.",
   "type": "module",
   "private": true,
@@ -23,10 +23,12 @@
   "scripts": {
     "test": "node --test",
     "demo": "node scripts/demo.mjs",
-    "conformance": "node conformance/run.mjs"
+    "conformance": "node conformance/run.mjs",
+    "conformance:cases": "node conformance/build-cases.mjs",
+    "conformance:harness": "node conformance/verifier-harness.mjs"
   },
   "files": [
-    "bin", "src", "examples", "scripts", "verifiers", "conformance", "SPEC.md", "THREAT-MODEL.md", "NAMING.md", "SECURITY.md", "README.md", "CHANGELOG.md", "LICENSE"
+    "bin", "src", "examples", "scripts", "verifiers", "conformance", "standards", "EXTERNAL-VALIDATION.md", "SPEC.md", "THREAT-MODEL.md", "NAMING.md", "SECURITY.md", "README.md", "CHANGELOG.md", "LICENSE"
   ],
   "keywords": ["ai-agents", "trust", "evidence", "assurance", "attestation", "provenance", "mcp", "audit"],
   "license": "MIT",

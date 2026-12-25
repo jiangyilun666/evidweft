@@ -1,0 +1,17 @@
+{
+  "format": "evidweft.conformance-case/v1",
+  "id": "core-tampered-signature",
+  "level": "core",
+  "description": "certificate signature tampered",
+  "now": "2026-12-25T12:05:00Z",
+  "policy": "policy.json",
+  "trustKeys": [
+    "trustgate"
+  ],
+  "expected": {
+    "ok": false,
+    "anyOf": [
+      "E_SIGNATURE"
+    ]
+  }
+}

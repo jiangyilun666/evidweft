@@ -1,0 +1,19 @@
+{
+  "format": "evidweft.counterevidence/v1",
+  "version": 1,
+  "certificateDigest": "bb357fb26119c9d9b7906bd3cf8b28d25cc4592ffb30a309017be1677c5a29a9",
+  "claimId": "mcp-audit:pre_admission.tool_poisoning:421729ada09d",
+  "statement": "Conformance counter-evidence: sample is not representative.",
+  "evidenceDigests": [],
+  "submittedBy": {
+    "id": "conformance-rebutter",
+    "keyId": "sha256:dc1d94c41976f40d738c656091e092fab9c363b279fbb10b4df7ad7604db4387",
+    "publicKey": "jH7dE6gQvqDamMgBCgyUhsOjghwmD338P-LroLEmCdQ"
+  },
+  "submittedAt": "2026-12-25T12:05:00Z",
+  "status": "open",
+  "signature": {
+    "alg": "Ed25519",
+    "value": "Dm74fIOMim_auODk6VnXMy1z-WolgE8FJtzM3-n5O7eQvzRwYeEBxQRFU5IsKJszwkleJyh0DwMEI-wlV62ACQ"
+  }
+}

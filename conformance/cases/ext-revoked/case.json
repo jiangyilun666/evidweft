@@ -1,0 +1,21 @@
+{
+  "format": "evidweft.conformance-case/v1",
+  "id": "ext-revoked",
+  "level": "extended",
+  "description": "certificate is listed in an authenticated revocation list",
+  "now": "2026-12-25T12:05:00Z",
+  "policy": "policy.json",
+  "trustKeys": [
+    "trustgate"
+  ],
+  "revocation": {
+    "list": "revocations.json",
+    "key": "keys/revocation.pub.json"
+  },
+  "expected": {
+    "ok": false,
+    "anyOf": [
+      "E_REVOKED"
+    ]
+  }
+}

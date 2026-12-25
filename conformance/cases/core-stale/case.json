@@ -1,0 +1,17 @@
+{
+  "format": "evidweft.conformance-case/v1",
+  "id": "core-stale",
+  "level": "core",
+  "description": "certificate verified after validUntil",
+  "now": "2026-12-26T12:00:01Z",
+  "policy": "policy.json",
+  "trustKeys": [
+    "trustgate"
+  ],
+  "expected": {
+    "ok": false,
+    "anyOf": [
+      "E_STALE"
+    ]
+  }
+}

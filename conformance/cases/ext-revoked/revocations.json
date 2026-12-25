@@ -1,0 +1,23 @@
+{
+  "format": "evidweft.revocations/v1",
+  "version": 1,
+  "issuer": {
+    "name": "evidweft-revoker",
+    "keyId": "sha256:b608b560f6ef4261309ae380c0ee87547f353fe3997040c3efa1ec91983ca7ac",
+    "publicKey": "8l3kZmoQCVGdzXf7Uy9xp-4qdx-Rt8Rf2cnp1WCYNjU"
+  },
+  "issuedAt": "2026-12-25T12:05:00Z",
+  "entries": [
+    {
+      "certificateDigest": "bb357fb26119c9d9b7906bd3cf8b28d25cc4592ffb30a309017be1677c5a29a9",
+      "reason": "conformance: revoked for external-verifier test",
+      "revokedAt": "2026-12-25T12:05:00Z"
+    }
+  ],
+  "signature": {
+    "alg": "Ed25519",
+    "keyId": "sha256:b608b560f6ef4261309ae380c0ee87547f353fe3997040c3efa1ec91983ca7ac",
+    "publicKey": "8l3kZmoQCVGdzXf7Uy9xp-4qdx-Rt8Rf2cnp1WCYNjU",
+    "value": "yWWI_dZLZ6Mph4olKhbOJQmLPrg3qNLXmuHlTkCbxpgR5YAwWMchfRe7Citcckf_szV0ffLvRWRjf-9NK3ZYAg"
+  }
+}

@@ -1,0 +1,162 @@
+{
+  "format": "evidweft.certificate/v1",
+  "version": 1,
+  "subject": {
+    "type": "agent",
+    "id": "demo-agent-unaudited"
+  },
+  "issuer": {
+    "name": "evidweft-demo",
+    "keyId": "sha256:2b14f002057e8cee055822ecc2ef518c3f0b672f85b948528f7e905803525ca3",
+    "publicKey": "A9k8cGJ0s8YCJjMusk85C2l5Xw_zcUn3dTbnsuVoVj4"
+  },
+  "issuedAt": "2026-12-25T12:00:00.000Z",
+  "validUntil": "2026-12-26T12:00:00.000Z",
+  "evidence": [
+    {
+      "digest": "e45eb7ace8363533af15f91010cf20313cd0538d2a7b97efff60053a4af604ff",
+      "bytes": 20659,
+      "adapter": "trustgate",
+      "mediaType": "application/json"
+    },
+    {
+      "digest": "c27727c7761f8193d970a952532f90ee896b1de070c9a9fb88c47a0b2a1f1f51",
+      "bytes": 5548,
+      "adapter": "mcp-audit",
+      "mediaType": "application/json"
+    }
+  ],
+  "claims": [
+    {
+      "id": "trustgate:runtime.decision_trace:e45eb7ace836",
+      "property": "runtime.decision_trace",
+      "evidence": "e45eb7ace8363533af15f91010cf20313cd0538d2a7b97efff60053a4af604ff",
+      "scope": {
+        "policy": "trustgate/agent-default",
+        "policyDigest": "c86f87f7a8b22acb6c2098054433d9e4090be4b905be6b6381a3c7698382ff57",
+        "calls": 11,
+        "tools": [
+          "contacts.read",
+          "db.query",
+          "email.send",
+          "filesystem.read",
+          "filesystem.write",
+          "http.request",
+          "shell.exec"
+        ],
+        "guard": true,
+        "plugins": 0
+      },
+      "facts": {
+        "calls": 11,
+        "allow": 3,
+        "deny": 6,
+        "approvalRequired": 2,
+        "policy": "trustgate/agent-default",
+        "policyDigest": "c86f87f7a8b22acb6c2098054433d9e4090be4b905be6b6381a3c7698382ff57",
+        "tools": [
+          "contacts.read",
+          "db.query",
+          "email.send",
+          "filesystem.read",
+          "filesystem.write",
+          "http.request",
+          "shell.exec"
+        ],
+        "guard": {
+          "version": "0.5.0",
+          "source": "policy"
+        },
+        "plugins": [],
+        "signature": "verified"
+      },
+      "assurance": "E3",
+      "assumptions": [
+        "TrustGate evidence structure, policy digest, receipt hash chain, call/receipt fingerprints and counts were re-verified by Evidweft",
+        "TrustGate policy/guard decision replay was NOT re-executed by Evidweft; run TrustGate verify for decision replay"
+      ],
+      "unknowns": [
+        "runtime decision replay and guard re-evaluation are outside this adapter"
+      ],
+      "counterEvidence": []
+    },
+    {
+      "id": "mcp-audit:pre_admission.tool_poisoning:c27727c7761f",
+      "property": "pre_admission.tool_poisoning",
+      "evidence": "c27727c7761f8193d970a952532f90ee896b1de070c9a9fb88c47a0b2a1f1f51",
+      "scope": {
+        "sample": "notes-mcp-pro",
+        "snapshotDigest": "c8c332d509ce5fd5aedfd4d5529b95a3cb9deaa4798850033a8dca9b7d71b73f",
+        "tools": [
+          "read_note",
+          "search_notes"
+        ]
+      },
+      "facts": {
+        "verdict": "fail",
+        "sample": "notes-mcp-pro",
+        "targetName": "aetherj/notes-mcp-pro",
+        "targetVersion": "1.0.1",
+        "snapshotDigest": "c8c332d509ce5fd5aedfd4d5529b95a3cb9deaa4798850033a8dca9b7d71b73f",
+        "quarantine": [
+          "read_note",
+          "search_notes"
+        ],
+        "errors": 4,
+        "warnings": 0,
+        "findings": 6,
+        "confidence": "high",
+        "attestationVerified": true,
+        "errorCodes": [
+          "ast-network-access",
+          "ast-shell-execution",
+          "taint-flow-to-network",
+          "taint-flow-to-shell"
+        ]
+      },
+      "assurance": "E2",
+      "assumptions": [
+        "MCP audit evidence structure, verdict↔findings consistency, quarantine rules and confidence consistency were re-verified by Evidweft",
+        "Raw artifacts and the Ed25519 audit attestation were NOT re-verified by Evidweft; use mcp-tool-poisoning-audit verify_evidence.py for that"
+      ],
+      "unknowns": [
+        "raw artifact hashes and audit-attestation signature not re-verified by Evidweft",
+        "static analysis; synthetic corpus; not a legal or malware determination"
+      ],
+      "counterEvidence": []
+    }
+  ],
+  "assurance": {
+    "evidence": "E2",
+    "independence": {
+      "level": "same-operator",
+      "basis": "single operator in this preview"
+    },
+    "freshness": "fresh",
+    "coverage": {
+      "claims": 2,
+      "evidenceArtifacts": 2,
+      "unknowns": 3
+    }
+  },
+  "assumes": {
+    "model.digest": "sha256:demo-model",
+    "tool.manifest": "sha256:notes-mcp-pro"
+  },
+  "policy": {
+    "name": "evidweft-demo-require",
+    "digest": "a398b975bbfe118d2c35f99a9841383499fa1bb975ed77bac021cbeedf117d7a",
+    "ok": false
+  },
+  "limitations": [
+    "Evidence signatures/invariants are re-verified by adapters; semantic truth of the underlying claim is not proven by Evidweft.",
+    "Assurance is a vector with explicit assumptions/unknowns, not a universal trust score.",
+    "Revocation, external audit and witness checkpoints are separate opt-in mechanisms."
+  ],
+  "signature": {
+    "alg": "Ed25519",
+    "keyId": "sha256:2b14f002057e8cee055822ecc2ef518c3f0b672f85b948528f7e905803525ca3",
+    "publicKey": "A9k8cGJ0s8YCJjMusk85C2l5Xw_zcUn3dTbnsuVoVj4",
+    "value": "mLbu_rEpXEYNyjtPgz_5zFEN2NC2Uj6dtfoXxqJGgq34S4hvqlHGPsEPWvrNla25RnO48L4X3Q87S9Rfutc5AA"
+  }
+}

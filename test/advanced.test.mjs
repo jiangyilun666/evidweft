@@ -240,3 +240,29 @@ test('CLI: issue with relation, revoke+verify revocations, rebut+verify counter-
     assert.equal(r.status, 0, r.stdout + r.stderr); assert.equal(JSON.parse(r.stdout).ok, true);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test('DSSE / in-toto interop: export + verify; tamper/wrong key/wrong predicate rejected', async () => {
+  const { exportDsse, verifyDsse, PREDICATE_TYPE, DSSE_PAYLOAD_TYPE } = await import('../src/dsse.mjs');
+  const { canonical } = await import('../src/canonical.mjs');
+  const cert = JSON.parse(readFileSync(resolve(ROOT, 'examples/bundles/pass/certificate.json'), 'utf8'));
+  const key = loadPrivateKey(resolve(ROOT, 'examples/keys/demo-issuer.key.json'));
+  const env = await exportDsse({ certificate: cert, key });
+  assert.equal(env.payloadType, DSSE_PAYLOAD_TYPE);
+  let vr = await verifyDsse({ envelope: env, publicKey: key.publicKey });
+  assert.equal(vr.ok, true, JSON.stringify(vr.errors));
+  assert.equal(vr.predicateType, PREDICATE_TYPE);
+  assert.equal(vr.certificateDigest, await certificateDigestOf(cert));
+  // wrong key
+  vr = await verifyDsse({ envelope: env, publicKey: (await generateKeyPair()).publicKey });
+  assert.equal(vr.ok, false);
+  // tampered signature
+  const bad = JSON.parse(JSON.stringify(env)); bad.signatures[0].sig = bad.signatures[0].sig.slice(0, -4) + 'AAAA';
+  vr = await verifyDsse({ envelope: bad, publicKey: key.publicKey });
+  assert.equal(vr.ok, false);
+  // tampered statement subject (without re-signing)
+  const payload = JSON.parse(Buffer.from(env.payload, 'base64url').toString('utf8'));
+  payload.subject[0].digest.sha256 = 'f'.repeat(64);
+  const bad2 = JSON.parse(JSON.stringify(env)); bad2.payload = Buffer.from(canonical(payload)).toString('base64url');
+  vr = await verifyDsse({ envelope: bad2, publicKey: key.publicKey });
+  assert.equal(vr.ok, false);
+});

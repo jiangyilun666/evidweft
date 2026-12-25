@@ -1,0 +1,17 @@
+{
+  "format": "evidweft.conformance-case/v1",
+  "id": "core-claims-overclaim",
+  "level": "core",
+  "description": "claim facts changed and re-signed; recomputation from evidence must catch it",
+  "now": "2026-12-25T12:05:00Z",
+  "policy": "policy.json",
+  "trustKeys": [
+    "trustgate"
+  ],
+  "expected": {
+    "ok": false,
+    "anyOf": [
+      "E_CLAIMS"
+    ]
+  }
+}

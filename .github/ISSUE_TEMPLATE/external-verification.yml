@@ -1,0 +1,55 @@
+name: External verification report
+description: Submit an independent run, verifier implementation, review, or red-team finding for Evidweft.
+title: "[external] "
+labels: ["external-validation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing Evidweft. We list only reports with raw output and a runnable/reviewable artifact. See EXTERNAL-VALIDATION.md. Do not include secrets or private keys.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type
+      options:
+        - Independent run of conformance harness
+        - Independent verifier implementation (other language / clean-room)
+        - Threat model or implementation review
+        - Red-team / adversarial finding
+        - Benchmark sample/results (mcp-tool-poisoning-audit)
+    validations:
+      required: true
+  - type: input
+    id: party
+    attributes:
+      label: Who ran/reviewed it (name/org or pseudonym) and affiliation (optional)
+  - type: input
+    id: impl
+    attributes:
+      label: Implementation / commit / URL
+      placeholder: "e.g. https://github.com/you/evidweft-verifier/commit/abc123 (language: Go)"
+  - type: textarea
+    id: command
+    attributes:
+      label: Exact command / method
+      placeholder: 'node conformance/verifier-harness.mjs --verifier "<cmd>" --level core --json'
+    validations:
+      required: true
+  - type: textarea
+    id: raw
+    attributes:
+      label: Raw harness output / findings
+      description: Paste the JSON report (or a link). For security issues, use private reporting instead of this public issue.
+    validations:
+      required: true
+  - type: textarea
+    id: deviations
+    attributes:
+      label: Known deviations / limits / what you did not test
+  - type: checkboxes
+    id: honesty
+    attributes:
+      label: Honesty
+      options:
+        - label: I agree that this report may be listed in EXTERNAL-VALIDATION.md (without implying certification/endorsement).
+          required: true

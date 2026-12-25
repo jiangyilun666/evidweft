@@ -31,6 +31,12 @@ jobs:
         run: node scripts/demo.mjs
       - name: Conformance + red-team + Python parity
         run: node conformance/run.mjs
+      - name: External verifier harness (Node core/extended, Python core)
+        run: |
+          node conformance/build-cases.mjs
+          node conformance/verifier-harness.mjs --verifier "node bin/evidweft.mjs verify" --level core
+          node conformance/verifier-harness.mjs --verifier "node bin/evidweft.mjs verify" --level extended
+          node conformance/verifier-harness.mjs --verifier "python verifiers/evidweft_verify.py" --level core
       - name: Python verifier (demo bundles)
         run: |
           python verifiers/evidweft_verify.py --bundle examples/bundles/pass \

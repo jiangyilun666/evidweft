@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "evidweft-demo-require",
+  "requireEvidence": "E2",
+  "requireFresh": true,
+  "maxAgeSeconds": 86400,
+  "requireIndependence": ["same-operator", "separate-key", "separate-org", "multi-party"],
+  "requireClaims": ["runtime.decision_trace", "pre_admission.tool_poisoning"],
+  "requireFacts": {
+    "pre_admission.tool_poisoning": { "verdict": "pass", "quarantine": [] }
+  }
+}

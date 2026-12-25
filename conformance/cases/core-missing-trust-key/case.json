@@ -1,0 +1,17 @@
+{
+  "format": "evidweft.conformance-case/v1",
+  "id": "core-missing-trust-key",
+  "level": "core",
+  "description": "claimed E3 TrustGate claim cannot be reproduced without the pinned artifact key",
+  "now": "2026-12-25T12:05:00Z",
+  "policy": null,
+  "trustKeys": [],
+  "expected": {
+    "ok": false,
+    "anyOf": [
+      "E_CLAIMS",
+      "E_ASSURANCE",
+      "E_EVIDENCE"
+    ]
+  }
+}

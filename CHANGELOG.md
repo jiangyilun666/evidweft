@@ -1,3 +1,31 @@
+## 0.3.0 — 2026-12-25
+
+Standards / external-validation kit release (no breaking changes):
+
+- **Language-neutral verifier conformance kit**: `conformance/verifier-contract.md`
+  (CLI/JSON/levels/error codes), `conformance/build-cases.mjs` → 10 committed
+  cases (8 core + 2 extended), `conformance/verifier-harness.mjs` to run any
+  verifier (`--verifier "<cmd>" --level core|extended --json`). Reference runs:
+  Node core 8/8, Node extended 10/10, Python core 8/8.
+- **External validation program**: `EXTERNAL-VALIDATION.md` public ledger with
+  **0 independent third-party runs / 0 external audits / 0 third-party
+  implementations**; issue templates for external verification reports and spec
+  feedback; independence criteria and submission requirements.
+- **DSSE / in-toto interop (implemented)**: `src/dsse.mjs` + CLI
+  `dsse-export`/`dsse-verify`; in-toto Statement v1 with
+  `predicateType: urn:evidweft:certificate:v1`, DSSE payloadType
+  `application/vnd.in-toto+json`, Ed25519 over exact DSSE PAE; subject digest =
+  certificate digest. Demo: `examples/bundles/pass/attestation.intoto.json`.
+  Interop profile: `standards/interop-profile.md` (candidate; not submitted or
+  registered; W3C VC mapping is proposal only; no third-party in-toto tool run).
+- **Standards engagement plan**: `standards/engagement-plan.md` — prerequisites
+  and realistic venues (IETF SCITT, OpenSSF, W3C VC, NIST/ISO communities);
+  **nothing submitted, no liaison, no endorsements**.
+- CI adds case generation + harness runs for Node (core/extended) and Python
+  (core). Tests 18 → 19 (DSSE interop test). npm still **not published** (no
+  credentials; `private: true`); Sigstore workflow unchanged.
+- Honest limits unchanged; external validation remains the open gap (0 runs).
+
 ## 0.2.1 — 2026-12-25
 
 Packaging hygiene release (no code/format change):

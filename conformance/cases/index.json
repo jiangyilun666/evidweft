@@ -1,0 +1,112 @@
+{
+  "format": "evidweft.conformance-cases/v1",
+  "version": 1,
+  "cases": [
+    {
+      "id": "core-valid-pass",
+      "level": "core",
+      "expected": {
+        "ok": true
+      },
+      "description": "pass bundle, TrustGate trust key, policy, fresh"
+    },
+    {
+      "id": "core-valid-fail-no-policy",
+      "level": "core",
+      "expected": {
+        "ok": true
+      },
+      "description": "fail-verdict audit bundle is valid evidence without policy"
+    },
+    {
+      "id": "core-policy-fail",
+      "level": "core",
+      "expected": {
+        "ok": false,
+        "anyOf": [
+          "E_POLICY_FACT"
+        ]
+      },
+      "description": "fail-verdict audit bundle rejected by policy requiring pass"
+    },
+    {
+      "id": "core-tampered-signature",
+      "level": "core",
+      "expected": {
+        "ok": false,
+        "anyOf": [
+          "E_SIGNATURE"
+        ]
+      },
+      "description": "certificate signature tampered"
+    },
+    {
+      "id": "core-assurance-overclaim",
+      "level": "core",
+      "expected": {
+        "ok": false,
+        "anyOf": [
+          "E_ASSURANCE"
+        ]
+      },
+      "description": "assurance over-claim E3 with valid issuer re-signature"
+    },
+    {
+      "id": "core-claims-overclaim",
+      "level": "core",
+      "expected": {
+        "ok": false,
+        "anyOf": [
+          "E_CLAIMS"
+        ]
+      },
+      "description": "claim facts changed and re-signed; recomputation from evidence must catch it"
+    },
+    {
+      "id": "core-stale",
+      "level": "core",
+      "expected": {
+        "ok": false,
+        "anyOf": [
+          "E_STALE"
+        ]
+      },
+      "description": "certificate verified after validUntil"
+    },
+    {
+      "id": "core-missing-trust-key",
+      "level": "core",
+      "expected": {
+        "ok": false,
+        "anyOf": [
+          "E_CLAIMS",
+          "E_ASSURANCE",
+          "E_EVIDENCE"
+        ]
+      },
+      "description": "claimed E3 TrustGate claim cannot be reproduced without the pinned artifact key"
+    },
+    {
+      "id": "ext-revoked",
+      "level": "extended",
+      "expected": {
+        "ok": false,
+        "anyOf": [
+          "E_REVOKED"
+        ]
+      },
+      "description": "certificate is listed in an authenticated revocation list"
+    },
+    {
+      "id": "ext-open-counterevidence",
+      "level": "extended",
+      "expected": {
+        "ok": false,
+        "anyOf": [
+          "E_COUNTEREVIDENCE_OPEN"
+        ]
+      },
+      "description": "open signed counter-evidence against a claim"
+    }
+  ]
+}

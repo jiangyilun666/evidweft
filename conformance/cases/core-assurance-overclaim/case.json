@@ -1,0 +1,17 @@
+{
+  "format": "evidweft.conformance-case/v1",
+  "id": "core-assurance-overclaim",
+  "level": "core",
+  "description": "assurance over-claim E3 with valid issuer re-signature",
+  "now": "2026-12-25T12:05:00Z",
+  "policy": "policy.json",
+  "trustKeys": [
+    "trustgate"
+  ],
+  "expected": {
+    "ok": false,
+    "anyOf": [
+      "E_ASSURANCE"
+    ]
+  }
+}
