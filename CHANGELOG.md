@@ -1,3 +1,16 @@
+## 0.2.1 — 2026-12-25
+
+Packaging hygiene release (no code/format change):
+
+- Removed an accidentally committed `verifiers/__pycache__/*.pyc` from version
+  control; added `__pycache__/` and `*.pyc` to `.gitignore`.
+- Docs version strings aligned to 0.2.1; tests remain 18; conformance 16/16;
+  signed release + keyless Sigstore workflow status documented.
+- npm publication remains **not done** (no npm credentials; `private: true`);
+  no npm provenance exists. Sigstore keyless signing is performed by the
+  manual `sigstore.yml` workflow; the resulting `.cosign.bundle` is attached to
+  the release when the workflow is run.
+
 ## 0.2.0 — 2026-12-25
 
 Feature release (new adapters, lifecycle/continuity, graph/counter-evidence, cross-implementation verifiers, conformance suite):

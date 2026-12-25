@@ -5,7 +5,7 @@ gates, receipts and model/tool identity into a signed, content-addressed
 **assurance certificate** with explicit scope, assumptions, unknowns, freshness,
 delegation, continuity and disclosure primitives.
 
-> **Preview 0.2.0 — unaudited. Evidence is not truth.** Evidweft proves *who
+> **Preview 0.2.1 — unaudited. Evidence is not truth.** Evidweft proves *who
 > asserted what, over which exact bytes, with which recomputable claims, under
 > which assumptions and policy*. It does not prove a model's intent, replace a
 > runtime gate, or make a legal/compliance determination. Read

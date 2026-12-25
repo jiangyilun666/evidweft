@@ -1,6 +1,6 @@
 # Evidweft Specification v1 (preview)
 
-**Status:** draft / reference implementation 0.2.0 (2026-12-25, unaudited)
+**Status:** draft / reference implementation 0.2.1 (2026-12-25, unaudited)
 **Name:** Evidweft — evidence + weft (the cross-thread that binds a fabric).
 **Purpose:** a **Trust & Evidence Fabric** for AI agents: compose existing evidence
 artifacts into a signed, content-addressed **assurance certificate** (v0.1.x uses a flat evidence set; a claim/counter-evidence DAG is roadmap) with explicit
