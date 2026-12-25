@@ -1,6 +1,6 @@
 {
   "name": "evidweft",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Evidweft — the Trust & Evidence Fabric for AI agents: compose existing evidence into signed, content-addressed assurance certificates.",
   "type": "module",
   "private": true,

@@ -1,3 +1,26 @@
+## 0.3.1 — 2026-12-25
+
+Documentation consistency release (no code, API, format or test change):
+
+- Removed 0.1.x-era stale wording that contradicted 0.2.0/0.3.0 features in README,
+  SPEC and THREAT-MODEL: Python/browser verifier, revocation lists and the
+  omni-receipt/agent-supply/omni-guard/agent-sandbox adapters are implemented
+  (with documented E2/E3/coverage limits); `omni-model-sign`/`agent-contract`
+  adapters, full multi-evidence DAG/truth arbitration, counter-evidence
+  adjudication, distributed witness/light-client transparency proofs remain
+  roadmap/not implemented.
+- README now separates **self-red-team (16 mutants, `conformance/run.mjs`)** from
+  **external verifier conformance kit (10 cases = 8 core + 2 extended; Node
+  8/8 core / 10/10 extended; Python 8/8 core)** and keeps the external validation
+  ledger at **0 third-party runs**.
+- `conformance/README.md` test count 18 → 19; SPEC threat/revocation/browser
+  wording, THREAT-MODEL mitigation table header + non-goals current to 0.3.x;
+  SPEC §11 includes graph/revocation/counter-evidence steps; SPEC §16 records
+  v0.3.0 external kit/DSSE/limits.
+- Release assets refreshed (v0.3.1); Sigstore keyless workflow re-run. npm remains
+  unpublished (no credentials); no npm provenance. Tests remain 19; conformance
+  self-red-team 16/16; harness 10/10 extended / 8/8 core; no third-party runs.
+
 ## 0.3.0 — 2026-12-25
 
 Standards / external-validation kit release (no breaking changes):

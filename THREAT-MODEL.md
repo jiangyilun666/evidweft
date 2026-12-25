@@ -1,4 +1,4 @@
-# Evidweft threat model (v0.1.x–0.3.x)
+# Evidweft threat model (v0.3.x, cumulative; preview, unaudited)
 
 This is a **preview** threat model, not a third-party audit. It states what the
 current code does and does not defend, so users do not over-read a certificate.
@@ -18,7 +18,7 @@ current code does and does not defend, so users do not over-read a certificate.
 ## 2. Actors & trust assumptions
 
 - **Issuer** signs certificates with an Ed25519 key. The verifier trusts only the
-  pinned key; there is no TOFU, no central PKI, no revocation service in v0.1.x.
+  pinned key; there is no TOFU and no central PKI. Revocation is a verifier-supplied **signed list** (0.2.0+), not an online revocation service; there is no gossip/freshness oracle.
 - **Evidence producer** (TrustGate / audit tool / generic artifact source) signs
   or emits artifacts. E2 verifies declared invariants; E3 additionally checks an
   Ed25519 signature against a caller-pinned key.
@@ -31,19 +31,19 @@ current code does and does not defend, so users do not over-read a certificate.
 
 ## 3. Threats, mitigations and residual risk
 
-| # | Threat | v0.1.x mitigation | Residual / not covered |
+| # | Threat | v0.3.x mitigation | Residual / not covered |
 |---|---|---|---|
 | T1 | Certificate/evidence tampering after issuance | certificate signature; evidence sha256 binding; claims recomputed and compared; adapter re-verification | compromised issuer key or verifier host |
 | T2 | Evidence issuer lies about facts | adapters re-check internal invariants (E2/E3); unknowns/counterEvidence mandatory; policy can require facts | E2/E3 prove integrity/signature, not truth; audit is static/synthetic; TrustGate decision replay not re-run by Evidweft |
 | T3 | TrustGate decision replay mismatch | NOT replayed; claim says so; use TrustGate verifier | certificate can still be issued over a chain whose decisions would fail replay; policy/humans must require the proper verification |
 | T4 | Audit evidence signature/artifacts false | NOT re-verified by Evidweft; explicitly recorded; audit verifier remains authoritative | E2 only covers structure/verdict/quarantine consistency |
 | T5 | Replay/over-claim: certificate claims grade not derivable from evidence | verifier recomputes claims and evidence grade; rejects over-claim; `--trust-key` required for E3 | a caller who accepts a weaker policy can still accept E2 |
-| T6 | Stale evidence / changed model, policy, tool or dependency | `validUntil` + `--now`; `assumes` + `--assumes-current` drift → verification failure; policy `requireFresh`/`maxAgeSeconds` | no automatic re-attestation or revocation feed in v0.1.x; operators must run checks and update |
+| T6 | Stale evidence / changed model, policy, tool or dependency | `validUntil` + `--now`; `assumes` + `--assumes-current` drift → verification failure; policy `requireFresh`/`maxAgeSeconds` | no automatic re-attestation or live revocation feed; signed revocation lists are verifier-supplied (stale/suppressed list risk); operators must run checks and update |
 | T7 | Policy downgrade / misconfiguration | policy digest binding; verifier rejects stale/drift; explicit policy evaluation output | policy author may choose low requirements; no central policy authority |
-| T8 | Issuer key compromise / single maintainer | pinned-key model; key rotation via new release; demo keys clearly marked | no HSM/KMS, no threshold/multi-sig issuance, no revocation list; compromised key can sign arbitrary valid certificates |
-| T9 | Witness split-view / log tampering / collusion | prev-hash chain + per-entry Ed25519 signature + pinned witness key; missing-certificate check | a local file is not a distributed transparency log; one witness can sign false checkpoints or withhold; no gossip/consistency proofs; witness independence not verified |
-| T10 | Delegation widening / replay | signatures, parentDigest, delegator id+key linkage, scope/expiry attenuation, time window, pinned root key | no revocation list; issuance CLI not shipped; nonce replay not tracked; identity binding beyond keys is out of scope |
-| T11 | Privacy leak in evidence / report | evidence bundle is explicit; report flags unknowns/counterEvidence; commitment/reveal primitive exists | no redaction/encryption/ZK in v0.1.x; artifacts and report may contain raw arguments/secrets; do not publish bundles without review |
+| T8 | Issuer key compromise / single maintainer | pinned-key model; key rotation via new release; demo keys clearly marked | signed revocation list exists (0.2.0+), but no HSM/KMS, threshold/multi-sig issuance or key-compromise recovery; a compromised key can sign arbitrary valid certificates and a fresh revocation list |
+| T9 | Witness split-view / log tampering / collusion | prev-hash chain + per-entry Ed25519 signature + pinned witness key; missing-certificate check | witness quorum + Merkle transparency log exist (0.2.0+), but verification is full-log only: a single witness/log key can sign false or equivocal checkpoints; witnesses can collude/withhold; no gossip or light-client consistency proof; witness independence is not verified |
+| T10 | Delegation widening / replay | signatures, parentDigest, delegator id+key linkage, scope/expiry attenuation, time window, pinned root key | **no revocation list for delegation chains**; issuance CLI not shipped; nonce replay not tracked; identity binding beyond keys is out of scope |
+| T11 | Privacy leak in evidence / report | evidence bundle is explicit; report flags unknowns/counterEvidence; commitment/reveal primitive exists | no redaction/encryption/ZK in 0.3.x; commitment/reveal only; artifacts and report may contain raw arguments/secrets; do not publish bundles without review |
 | T12 | Selective-disclosure over-claim | commitment/reveal is documented as neither ZK nor encryption; salts must be ≥16 hex chars | not embedded in certificates; not a confidentiality mechanism |
 | T13 | Adapter supply chain / malicious adapter code | adapters are in-repo, deterministic, no network/exec; tests cover tamper/invalid cases | third-party adapters are not sandboxed; running untrusted adapter code is deployment trust |
 | T14 | Verifier supply chain | zero runtime deps; Node WebCrypto; tests/CI | no independent binary/audit; supply chain of Node/OS not covered |
@@ -51,13 +51,22 @@ current code does and does not defend, so users do not over-read a certificate.
 | T16 | Availability / loss | evidence bytes + report + optional witness log | no escrow/backup; losing local bundle/witness log loses continuity |
 | T17 | Legal/compliance misuse | report says evidence ≠ truth; no verdict beyond evidence; incident/right-of-reply text | not a legal opinion, certification, malware verdict, or adjudication |
 
-## 4. Explicit non-goals in v0.1.x
+## 4. Explicit non-goals (current, 0.3.x)
 
-Revocation lists, external audit profiles (E4 auto-assignment), ZK proofs,
-encryption/audience-bound disclosure, distributed transparency logs, Python /
-packaged browser verifiers, automatic policy enforcement at runtime, TrustGate
-decision replay, MCP audit attestation re-verification, omni-receipt/agent-supply/
-omni-guard adapters, identity proofing, and settlement integration.
+External audit profiles (E4 auto-assignment), ZK proofs, encryption/audience-bound
+disclosure, distributed witness/gossip and light-client transparency consistency
+proofs, counter-evidence adjudication/resolution, packaged real-browser verifier
+automation, automatic policy enforcement at runtime, TrustGate decision replay,
+MCP audit attestation/raw-artifact re-verification, `omni-model-sign` /
+`agent-contract` adapters, identity proofing, settlement integration, npm
+publication/provenance, HSM/KMS/threshold issuance, and third-party audit or
+independent third-party runs (currently 0).
+
+**Implemented (not non-goals):** revocation lists (signed, verifier-supplied;
+0.2.0+), Python/browser verifier harnesses with documented subsets, and the
+omni-receipt / agent-supply / omni-guard / agent-sandbox adapters (0.2.0+; E2/E3
+limits per SPEC §15.1). A self-red-team (16 mutants) and the external verifier
+conformance kit (10 cases) exist; neither is an audit or external validation.
 
 ## 5. Operational guidance
 
@@ -73,7 +82,7 @@ omni-guard adapters, identity proofing, and settlement integration.
 - For high-severity conclusions, require human review and preserve counter-evidence
   and the right of reply.
 
-## 6. v0.2.0 additions (delta)
+## 6. v0.2.0–v0.3.0 additions (delta)
 
 | # | Threat | Mitigation | Residual |
 |---|---|---|---|
@@ -85,3 +94,7 @@ omni-guard adapters, identity proofing, and settlement integration.
 | T23 | Python/browser verifier gaps | documented coverage matrix; unsupported adapter fails closed; parity tests on demo bundles | Python omits omni-receipt/revocation/counter-evidence/witness/transparency; browser harness not run in a real browser in CI |
 | T24 | Conformance suite mistaken for audit | RESULTS.md states self-red-team only; no third-party run/certification | third-party adoption/audit not yet exist |
 | T25 | npm/Sigstore absence mistaken for supply-chain provenance | docs explicitly state npm not published / no npm provenance; Sigstore workflow status separate | no npm credentials; Sigstore workflow must be run and verified; release key still maintainer-held |
+
+| T26 | Interop over-claim (DSSE / in-toto / W3C VC / standards) | DSSE/in-toto export+verify implemented and tested; candidate profile explicitly marked non-standard; VC mapping proposal-only; no liaison/endorsement | not tested with third-party in-toto/DSSE tools; W3C VC not implemented; nothing submitted/registered; URN not registered |
+| T27 | External validation absent mistaken for adoption | `EXTERNAL-VALIDATION.md` ledger at **0**; separate self-red-team vs external kit; public call issue #3; independence rules | no control over third parties; no external review yet; external validation is the open gap |
+| T28 | Self-red-team / conformance numbers conflated | README/SPEC/conformance docs distinguish **16 mutants self-red-team** from **10 conformance cases (8 core + 2 extended)**; neither is certification | readers may still over-read a passing suite; no independent audit |

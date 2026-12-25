@@ -1,6 +1,6 @@
 # Release signing & verification
 
-Releases (v0.1.0 and later) attach:
+Each GitHub Release attaches:
 
 - `evidweft-<version>.tgz` — the exact published package tarball
 - `SHA256SUMS` — tarball SHA-256

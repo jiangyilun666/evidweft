@@ -1,9 +1,9 @@
 # Evidweft Specification v1 (preview)
 
-**Status:** draft / reference implementation 0.3.0 (2026-12-25, unaudited)
+**Status:** draft / reference implementation 0.3.1 (2026-12-25, unaudited)
 **Name:** Evidweft — evidence + weft (the cross-thread that binds a fabric).
 **Purpose:** a **Trust & Evidence Fabric** for AI agents: compose existing evidence
-artifacts into a signed, content-addressed **assurance certificate** (v0.1.x uses a flat evidence set; a claim/counter-evidence DAG is roadmap) with explicit
+artifacts into a signed, content-addressed **assurance certificate** (the evidence set is flat; since 0.2.0 optional claim `relations` form a DAG over claims; a full multi-evidence DAG and automatic truth arbitration remain roadmap) with explicit
 scope, assumptions, unknowns, freshness, delegation, continuity (witness) and
 selective-disclosure primitives. It is a **meta-layer**, not a runtime gate.
 
@@ -30,7 +30,7 @@ selective-disclosure primitives. It is a **meta-layer**, not a runtime gate.
 | 2 pre-admission | agent-supply, mcp-tool-poisoning-audit | `mcp-audit` adapter → `pre_admission.tool_poisoning` claim |
 | 3 runtime | TrustGate, omni-guard, agent-sandbox | `trustgate` adapter → `runtime.decision_trace` claim |
 | 4 evidence | omni-receipt, TrustGate evidence | content-addressed evidence entries; no replacement |
-| 5 assurance composition | **Evidweft** | content-addressed evidence set + claims + assurance vector + certificate + policy (DAG roadmap) |
+| 5 assurance composition | **Evidweft** | content-addressed evidence set + claims + optional claim relations (0.2.0+) + assurance vector + certificate + policy; multi-evidence DAG/truth arbitration roadmap |
 | 6 disclosure | **Evidweft** | commitment/reveal primitive (v1) |
 | 7 continuity/recourse | **Evidweft** | witness checkpoint log; report with dispute/correction slots |
 
@@ -187,7 +187,7 @@ delegator/delegate keys, scope (`actions`, `tools`, `resources`, `dataClasses`,
 `--root-public-key`, checks signatures, linkage (id + key), time window, and
 **attenuation**: child scope ⊆ parent scope, child expiry ≤ parent, child
 `issuedAt` ≥ parent. No widening allowed. Issuance is a library API
-(`issueDelegation`/`signDelegation`); no CLI issuance in 0.1.x.
+(`issueDelegation`/`signDelegation`); no CLI issuance in 0.3.x (library API only).
 
 ## 10. Selective disclosure (commitment/reveal, v1)
 
@@ -209,14 +209,15 @@ embed commitments yet (roadmap).
    (`E_ASSURANCE`).
 5. Compute freshness (`stale` if `now > validUntil`; `unknown` if now < issuedAt;
    `drift` if `--assumes-current` mismatches `assumes`); reject stale/drift/not-yet-valid.
-6. If `--policy`: digest binding + policy evaluation; failure ⇒ non-zero.
-7. Exit 0 only if all checks pass. `--json` returns `{ok, checks, errors,
+6. Validate optional claim relations (refs/types/cycles; `contradicts` → disputed), optional authenticated revocation list (`E_REVOKED`), and optional signed counter-evidence (open → `E_COUNTEREVIDENCE_OPEN`).
+7. If `--policy`: digest binding + policy evaluation (including `requireNoContradictions`, `requireNoCounterEvidence`); failure ⇒ non-zero.
+8. Exit 0 only if all checks pass. `--json` returns `{ok, checks, errors,
    effective, policyResult, certificateDigest}`.
 
 Error codes include: `E_FORMAT`, `E_KEY`, `E_KEY_MISMATCH`, `E_SIGNATURE`,
 `E_CANONICAL`, `E_EVIDENCE`, `E_CLAIMS`, `E_ASSURANCE`, `E_TIME`, `E_STALE`,
 `E_NOT_YET_VALID`, `E_ASSUMPTIONS`, `E_ASSUMPTION_DRIFT`, `E_POLICY`,
-`E_POLICY_MISMATCH`, `E_POLICY_*`.
+`E_POLICY_MISMATCH`, `E_POLICY_*`, `E_GRAPH_*`, `E_REVOKED`, `E_REVOCATION_*`, `E_COUNTEREVIDENCE_*`.
 
 ## 12. Threat model summary
 
@@ -239,25 +240,54 @@ registry; no legal determination.
 
 ## 14. Honest limits (must be read)
 
-- No third-party audit; preview 0.1.x; no SLA.
+- No third-party audit; preview 0.3.x; no SLA. **External validation ledger: 0 independent third-party runs/audits/implementations** (`EXTERNAL-VALIDATION.md`); maintainer self-tests are not external validation.
 - E2/E3 are about artifact integrity/signature and declared invariants; they do
   not prove the underlying runtime decision replay (TrustGate) or audit
   attestation signature (MCP audit) — those stay with their own verifiers.
 - Independence is declared; a single operator can produce an "independent-looking"
   certificate unless a separate witness/org is actually used.
-- No revocation list implementation yet; expiry + assumptions drift + witness
-  disputes are the current lifecycle mechanisms (revocation is roadmap).
+- **Revocation** exists as a signed list (`evidweft.revocations/v1`, 0.2.0+) verified
+  with `--revocations --revocation-key`; no online lookup, gossip or freshness
+  oracle — a stale/suppressed list is a real risk and revocation is not retroactive
+  proof of safety. Lifecycle: TTL + assumptions drift + revocation + witness
+  quorum/transparency checkpoints (full-log) + re-issue.
 - No ZK; disclosure primitive is commitment/reveal only.
-- No Python or packaged browser verifier yet. Core modules (`canonical`, `crypto`,
-  `certificate`, adapters, `witness`, `delegation`, `disclosure`) use WebCrypto
-  and `Uint8Array` and avoid Node-only APIs; the shipped CLI is Node >= 22.18.
-  Browser bundling/in-browser verification is roadmap, not yet tested/claimed.
-- Witness v1 is a local signed checkpoint log, not a fault-tolerant/distributed
-  transparency log; a malicious witness can sign false checkpoints.
+- **Python verifier** exists (`verifiers/evidweft_verify.py`; stdlib, subset:
+  trustgate/mcp-audit/generic/agent-supply/omni-guard/agent-sandbox + policy
+  subset + graph; **not** omni-receipt, revocation, counter-evidence,
+  witness/transparency, assumptions text). **Browser verifier harness** exists
+  (`verifiers/browser/`, ES module + HTML); CI tests the module under Node, **not
+  in a real browser**, and there is no packaged browser-verifier bundle. Core
+  modules use WebCrypto/`Uint8Array`; the CLI is Node >= 22.18.
+- Witness v1 is a local signed checkpoint log; 0.2.0 adds a threshold witness
+  quorum and a Merkle transparency log (`evidweft.transparency/v1`), but
+  verification is **full-log only**: no light-client consistency proof, no gossip/
+  split-view protection; a malicious witness or log key can sign false/equivocal
+  checkpoints; witnesses can collude or withhold.
 - Adapters are read-only transforms; they do not enforce policy, block actions,
-  or write to the underlying systems.
+  or write to the underlying systems. The E2/E3 per-adapter limits in §15.1 are
+  normative: omni-receipt **ES256** receipt/approval/guard-anchor/witness
+  signatures and RFC 3161 timestamps are not verified; omni-guard/agent-sandbox
+  are unsigned (E3 unsupported); TrustGate decision replay and MCP audit
+  attestation/raw artifacts are not re-executed.
+- **Counter-evidence** is a signed rebuttal that blocks verification while open;
+  there is **no adjudication/resolution workflow**. **Claim relations** are a DAG
+  over claims only; no automatic truth arbitration.
+- **DSSE/in-toto** (`dsse-export`/`dsse-verify`) binds signer + subject digest to
+  an embedded certificate; it does not re-run claim verification by itself, and
+  has not been tested against an independent in-toto/DSSE implementation. The
+  interop profile is a **candidate**, not a submitted/registered standard; W3C VC
+  mapping is proposal-only.
+- **npm publication is not done** (`npm whoami` ENEEDAUTH in the maintainer
+  environment; `private: true`); there is no npm provenance. Sigstore keyless
+  signing covers the release tarball via the manual `sigstore.yml` workflow, not
+  npm. Release manifest key is maintainer-held (no HSM/KMS).
+- **No external audit or third-party certification**; the 16-mutant self-red-team
+  (`conformance/run.mjs`) and the 10-case external verifier conformance kit
+  (`conformance/cases` + harness) are different suites and neither is an audit.
+  See §16.
 
-## 15. v0.2.0 additions
+## 15. v0.2.0–v0.3.0 additions
 
 ### 15.1 Adapter E2/E3 matrix
 
@@ -294,9 +324,33 @@ Signed Ed25519 list `{format, version, issuer, issuedAt, nextUpdateAt?, entries:
 
 ### 15.6 Conformance / red-team
 
-`node conformance/run.mjs [--write]` runs 16 generated mutants against the committed bundles (signature/claims/overclaim/evidence/missing key/stale/policy/revocation/counter-evidence/graph/witness/log), Python parity, and browser-core module; `conformance/RESULTS.md` records results (16/16 mutants rejected at 0.2.0). Public suite for third-party implementations; **no third-party run/certification yet**.
+`node conformance/run.mjs [--write]` is **self-red-teaming by this repo**: it runs **16 generated mutants** against the committed bundles (signature/claims/overclaim/evidence/missing key/stale/policy/revocation/counter-evidence/graph/witness/log), plus Python parity and browser-core module; `conformance/RESULTS.md` records results (**16/16 rejected**, maintainer run). It is **not** the external suite and **not** an audit. **Separate:** external verifier conformance kit — **10 cases** (8 core + 2 extended) in `conformance/cases/`, run by `conformance/verifier-harness.mjs` against any implementation; reference runs Node 8/8 core, 10/10 extended, Python 8/8 core. No third-party run/certification yet (§16).
 
 ### 15.7 npm / Sigstore status
 
-- **npm publication not performed at 0.2.0**: no npm credentials (`npm whoami` ENEEDAUTH); `private: true`. `.github/workflows/publish-npm.yml` is a manual trusted-publishing workflow that requires npm trusted-publisher setup (and `private` removed by the workflow only when intentionally run with credentials); no npm provenance exists until a real publish.
-- **Sigstore**: `.github/workflows/sigstore.yml` is a manual keyless (OIDC) cosign workflow for release tarballs; see workflow run/release assets for status. Release manifest signing remains a maintainer-held Ed25519 key outside the repo; no HSM/KMS.
+- **npm publication not performed (as of 0.3.x)**: no npm credentials (`npm whoami` ENEEDAUTH); `private: true`. `.github/workflows/publish-npm.yml` is a manual trusted-publishing workflow that requires npm trusted-publisher setup (and `private` removed by the workflow only when intentionally run with credentials); no npm provenance exists until a real publish.
+- **Sigstore**: `.github/workflows/sigstore.yml` is a manual keyless (OIDC) cosign workflow for release tarballs; it has succeeded for v0.2.0, v0.2.1, v0.3.0 (attaches `*.cosign.bundle` and verifies in-workflow). This is tarball signing, **not npm provenance**. Release manifest signing remains a maintainer-held Ed25519 key outside the repo; no HSM/KMS.
+
+## 16. v0.3.0 additions — external verifier kit, DSSE, standards & limits
+
+### 16.1 External verifier conformance contract (`conformance/verifier-contract.md`)
+
+- CLI: `<verifier> --bundle <dir> --public-key <file> [--trust-key adapter=file]... [--policy file] [--now ISO] [--revocations file --revocation-key file] [--counter-evidence file --counter-key file] --json`; exit 0 iff `ok`; stdout JSON `{ok, errors:[{code}]}`.
+- **Core** (8 cases): certificate signature/pinned key, evidence digest/size, adapter facts+grade recomputation (trustgate/mcp-audit/generic required; other adapters must be declared and unsupported adapters fail closed), assurance over-claim rejection, freshness, optional policy subset, graph validation.
+- **Extended** (10 cases): Core + signed revocation (`E_REVOKED`) + signed open counter-evidence (`E_COUNTEREVIDENCE_OPEN`).
+- Not in the verify contract: witness logs/quorum, transparency log, delegation chain, DSSE, performance/fuzzing.
+- Cases: `conformance/cases/` (8 core + 2 extended, deterministic); harness: `conformance/verifier-harness.mjs`. Reference: Node 8/8 core, 10/10 extended; Python 8/8 core. A pass is **conformance self-report, not certification or audit**. Third-party ledger: `EXTERNAL-VALIDATION.md` — **0 runs**.
+
+### 16.2 DSSE / in-toto interop (implemented)
+
+- `evidweft dsse-export --bundle <dir> --key <issuer.key.json> --out <file>`; `dsse-verify --envelope <file> --public-key <pub> [--json]`.
+- Envelope: DSSE, `payloadType: application/vnd.in-toto+json`; payload = canonical in-toto Statement v1; `subject[0].digest.sha256 = certificateDigest`; `predicateType: urn:evidweft:certificate:v1`; signature = Ed25519 over exact DSSE PAE. Verification checks PAE signature, statement shape and subject↔predicate certificate binding. It does **not** re-run adapter claims (use `verify` on the bundle) and has not been tested with a third-party in-toto/DSSE tool.
+- Candidate profile & standards plan: `standards/interop-profile.md`, `standards/engagement-plan.md`. **Not submitted to or recognized by any standards body**; W3C VC mapping is proposal-only; no IANA registrations; no liaison/endorsement.
+
+### 16.3 Open external-validation items (explicit, not hidden)
+
+- **0 independent third-party runs, 0 external audits, 0 third-party implementations** (ledger `EXTERNAL-VALIDATION.md`; call issue #3). Maintainer Node/Python/browser runs are not counted.
+- **npm not published**; no npm provenance; `private: true`; Sigstore keyless tarball signing is separate.
+- **Not implemented:** full multi-evidence DAG/truth arbitration, counter-evidence adjudication, light-client transparency consistency proof/gossip, ZK/encryption, real-browser automated verifier, W3C VC proof suite, `omni-model-sign`/`agent-contract` adapters, HSM/KMS/threshold issuance, third-party audit.
+- Self-red-team (16 mutants) and external conformance kit (10 cases) are separate; neither is external validation or certification.
+

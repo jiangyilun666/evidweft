@@ -3,7 +3,7 @@
 Public, runnable checks for Evidweft and third-party implementations:
 
 ```bash
-node test/evidweft.test.mjs && node test/advanced.test.mjs   # 18 tests
+node test/evidweft.test.mjs && node test/advanced.test.mjs   # 19 tests
 node conformance/run.mjs --write                               # regenerate RESULTS.md
 python verifiers/evidweft_verify.py --bundle examples/bundles/pass \
   --public-key examples/keys/demo-issuer.pub.json \
@@ -11,13 +11,24 @@ python verifiers/evidweft_verify.py --bundle examples/bundles/pass \
   --policy examples/policy-require.json --now 2026-12-25T12:05:00Z
 ```
 
-`run.mjs --write` mutates the committed pass/fail bundles (tamper, re-sign,
-over-claim, stale, policy, revocation, counter-evidence, graph, witness/log,
-key mismatch) and records whether each mutation is rejected; it also checks
-Python-verifier parity on the demo bundles and the browser-core module under
-Node. At 0.2.0: **16/16 mutants rejected**, 4 parity checks, 0 unexpected.
+Two **different** suites live here — do not conflate their numbers:
 
-See [results.json](results.json) and [RESULTS.md](RESULTS.md).
+1. **Self-red-team — 16 mutants** (`run.mjs --write`, `RESULTS.md`/`results.json`):
+   mutates the committed pass/fail bundles (tamper, re-sign, over-claim, stale,
+   policy, revocation, counter-evidence, graph, witness/log, key mismatch) and
+   checks this reference implementation rejects them; also checks Python parity
+   on the demo bundles and the browser-core module under Node. Result at 0.3.x:
+   **16/16 mutants rejected**, 4 parity checks, 0 unexpected. Maintainer-run;
+   **not** an external suite and **not** an audit.
+2. **External verifier conformance kit — 10 cases** (`cases/`, `verifier-harness.mjs`,
+   `verifier-contract.md`): 8 core + 2 extended cases for **third-party**
+   implementations in any language. Reference runs: Node 8/8 core, 10/10
+   extended; Python 8/8 core. Third-party runs: **0** (see
+   [EXTERNAL-VALIDATION.md](../EXTERNAL-VALIDATION.md)). Passing is not
+   certification.
+
+See [results.json](results.json), [RESULTS.md](RESULTS.md) and the external kit
+section below.
 
 ## External verifier harness (public, language-neutral)
 
