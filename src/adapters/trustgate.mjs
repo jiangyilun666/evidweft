@@ -43,7 +43,8 @@ export async function analyze({ artifact, bytes, digest, trustKey }) {
   for (const r of e.receipts) {
     if (r.decision === 'allow') expected.allow++;
     else if (r.decision === 'approval_required') expected.approvalRequired++;
-    else expected.deny++;
+    else if (r.decision === 'deny') expected.deny++;
+    else throw new Error(`receipt ${r.seq}: unknown decision ${JSON.stringify(r.decision)}`);
   }
   for (const k of ['calls', 'allow', 'deny', 'approvalRequired']) {
     if (counts[k] !== expected[k]) throw new Error(`counts.${k} mismatch`);

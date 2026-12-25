@@ -1,9 +1,9 @@
 # Evidweft Specification v1 (preview)
 
-**Status:** draft / reference implementation 0.1.0 (2026-12-25, unaudited)
+**Status:** draft / reference implementation 0.1.1 (2026-12-25, unaudited)
 **Name:** Evidweft — evidence + weft (the cross-thread that binds a fabric).
 **Purpose:** a **Trust & Evidence Fabric** for AI agents: compose existing evidence
-artifacts into a signed, content-addressed **assurance certificate** with explicit
+artifacts into a signed, content-addressed **assurance certificate** (v0.1.x uses a flat evidence set; a claim/counter-evidence DAG is roadmap) with explicit
 scope, assumptions, unknowns, freshness, delegation, continuity (witness) and
 selective-disclosure primitives. It is a **meta-layer**, not a runtime gate.
 
@@ -30,7 +30,7 @@ selective-disclosure primitives. It is a **meta-layer**, not a runtime gate.
 | 2 pre-admission | agent-supply, mcp-tool-poisoning-audit | `mcp-audit` adapter → `pre_admission.tool_poisoning` claim |
 | 3 runtime | TrustGate, omni-guard, agent-sandbox | `trustgate` adapter → `runtime.decision_trace` claim |
 | 4 evidence | omni-receipt, TrustGate evidence | content-addressed evidence entries; no replacement |
-| 5 assurance composition | **Evidweft** | evidence graph + assurance vector + certificate + policy |
+| 5 assurance composition | **Evidweft** | content-addressed evidence set + claims + assurance vector + certificate + policy (DAG roadmap) |
 | 6 disclosure | **Evidweft** | commitment/reveal primitive (v1) |
 | 7 continuity/recourse | **Evidweft** | witness checkpoint log; report with dispute/correction slots |
 

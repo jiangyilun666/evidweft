@@ -37,6 +37,7 @@ export async function verifyWitnessLog({ log, publicKey, expectedCertificateDige
   const checks = { format: false, chain: false, signatures: false, certificate: null };
   if (!Array.isArray(log) || log.length === 0) { add('E_WITNESS_FORMAT', 'witness log must be a non-empty array'); return { ok: false, checks, errors, entries: 0 }; }
   checks.format = true;
+  if (!publicKey) add('E_WITNESS_KEY', 'a pinned witness public key is required');
   let prev = '0'.repeat(64);
   let okChain = true, okSig = true;
   for (let i = 0; i < log.length; i++) {

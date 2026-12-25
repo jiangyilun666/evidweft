@@ -83,7 +83,7 @@ export async function verifyDelegationChain({ chain, rootPublicKey, now }) {
   for (let i = 0; i < chain.length; i++) {
     const l = chain[i];
     if (!isObj(l) || l.format !== DELEGATION_FORMAT || l.version !== 1 || !isObj(l.delegator) || !isObj(l.delegate)) { add('E_DELEGATION_FORMAT', `link ${i + 1} malformed`, i + 1); signatures = false; linkage = false; continue; }
-    validateScope(l.scope, `link ${i + 1}`);
+    try { validateScope(l.scope, `link ${i + 1}`); } catch (e) { add('E_DELEGATION_FORMAT', `link ${i + 1}: ${e.message}`, i + 1); signatures = false; linkage = false; attenuation = false; continue; }
     const digest = await delegationDigest(l);
     const unsigned = { ...l }; delete unsigned.signature;
     if (typeof l.signature !== 'string' || !(await ed25519Verify(l.delegator.publicKey, l.signature, canonical(unsigned)))) { add('E_DELEGATION_SIGNATURE', `link ${i + 1}: signature invalid`, i + 1); signatures = false; }

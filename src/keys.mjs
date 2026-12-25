@@ -9,8 +9,7 @@ export function writeKeyPair(prefix) {
   mkdirSync(dirname(base), { recursive: true });
   return generateKeyPair().then((kp) => {
     const privateFile = base.endsWith('.key.json') ? base : `${base}.key.json`;
-    const publicFile = base.endsWith('.pub.json') ? base.replace(/\.pub\.json$/, '.pub.json') : `${base}.pub.json`;
-    const pubFile = base.endsWith('.key.json') ? base.replace(/\.key\.json$/, '.pub.json') : publicFile;
+    const pubFile = privateFile.replace(/\.key\.json$/, '.pub.json');
     writeFileSync(privateFile, JSON.stringify({
       type: 'evidweft-ed25519-private', alg: 'Ed25519',
       warning: 'PRIVATE KEY — demo/test key; never commit production keys. Prefer HSM/KMS.',

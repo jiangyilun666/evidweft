@@ -43,12 +43,13 @@ export async function analyzeEvidence({ adapter, bytes, trustKey }) {
   const buf = bytes;
   const digest = await sha256Hex(buf);
   const a = getAdapter(adapter);
-  let artifact = null;
+  let artifact = null; let mediaType = 'application/json';
   try { artifact = JSON.parse(new TextDecoder().decode(buf)); } catch (e) {
     if (adapter !== 'generic') throw new Error(`evidence for adapter ${adapter} is not valid JSON: ${e.message}`);
+    mediaType = 'application/octet-stream';
   }
-  const result = await a.analyze({ artifact, bytes: buf, digest, trustKey: trustKey || null, mediaType: 'application/json' });
-  return { digest, bytes: buf.length, adapter, mediaType: 'application/json', claims: result.claims, grade: result.grade, verification: result.verification, assumptions: result.assumptions || [] };
+  const result = await a.analyze({ artifact, bytes: buf, digest, trustKey: trustKey || null, mediaType });
+  return { digest, bytes: buf.length, adapter, mediaType, claims: result.claims, grade: result.grade, verification: result.verification, assumptions: result.assumptions || [] };
 }
 
 export function policyDigest(policy) { return sha256Hex(canonical(policy)); }
@@ -224,8 +225,14 @@ export async function verifyCertificate({
 
   // freshness / assumptions / policy
   const nowMs = now ? parseTime(now) : Date.now();
-  const issuedMs = parseTime(certificate.issuedAt);
-  const validUntilMs = parseTime(certificate.validUntil);
+  let issuedMs, validUntilMs;
+  try {
+    issuedMs = parseTime(certificate.issuedAt);
+    validUntilMs = parseTime(certificate.validUntil);
+  } catch (e) {
+    add('E_TIME', `invalid certificate timestamps: ${e.message}`);
+    issuedMs = nowMs; validUntilMs = nowMs - 1;
+  }
   if (!(issuedMs <= validUntilMs)) add('E_TIME', 'issuedAt must be <= validUntil');
   const ageSeconds = Math.max(0, (nowMs - issuedMs) / 1000);
   let freshness = 'fresh';

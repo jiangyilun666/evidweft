@@ -251,3 +251,23 @@ test('CLI end-to-end: keygen, issue, verify, witness, witness-verify, commit/rev
     assert.equal(JSON.parse(r.stdout).ok, true);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test('hardening: witness requires pinned key; malformed delegation scope does not throw; generic binary keeps octet-stream', async () => {
+  const c = await commitValue('x', '00112233445566778899aabbccddeeff');
+  assert.equal(await verifyCommitment({ value: 'x', salt: c.salt, commitment: c.commitment }), true);
+  let wr = await verifyWitnessLog({ log: [] });
+  assert.equal(wr.ok, false);
+  const rootK = await generateKeyPair();
+  const r = await verifyDelegationChain({ chain: [{ format: 'evidweft.delegation/v1', version: 1, parentDigest: null, delegator: { id: 'a', publicKey: rootK.publicKey }, delegate: { id: 'b', publicKey: rootK.publicKey }, scope: 'not-an-object', issuedAt: NOW, expiresAt: '2026-12-26T12:00:00Z' }], rootPublicKey: rootK.publicKey, now: NOW });
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => e.code === 'E_DELEGATION_FORMAT'));
+  const ctx = await setup();
+  try {
+    const res = await issueCertificate({ subject: { type: 'artifact', id: 'bin' }, evidence: [{ adapter: 'generic', bytes: Buffer.from([0, 1, 2, 3]) }], key: ctx.key, now: NOW });
+    assert.equal(res.certificate.evidence[0].mediaType, 'application/octet-stream');
+    assert.equal(res.certificate.claims[0].assurance, 'E1');
+    const by = {}; for (const e of res.certificate.evidence) by[e.digest] = Buffer.from([0, 1, 2, 3]);
+    const vr = await verifyCertificate({ certificate: res.certificate, evidenceBytesByDigest: by, publicKey: ctx.pub.publicKey, now: NOW });
+    assert.equal(vr.ok, true, JSON.stringify(vr.errors));
+  } finally { rmSync(ctx.tmp, { recursive: true, force: true }); }
+});

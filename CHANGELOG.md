@@ -1,3 +1,23 @@
+## 0.1.1 — 2026-12-25
+
+Hardening / honesty pass (no wire-format break):
+
+- Witness verifier: missing pinned public key now yields an explicit
+  `E_WITNESS_KEY` error (previously an empty-errors/`ok` inconsistency was
+  possible when called via the library).
+- Delegation verifier: malformed `scope` no longer throws; it is reported as
+  `E_DELEGATION_FORMAT`.
+- TrustGate adapter: unknown receipt `decision` values are rejected instead of
+  being silently counted as deny.
+- Malformed certificate timestamps are reported as `E_TIME` rather than throwing.
+- Generic adapter: non-JSON artifacts keep `application/octet-stream` mediaType
+  (previously mislabeled `application/json`).
+- Docs: removed "evidence graph/DAG" overclaim for 0.1.x (v0.1.0 implements a
+  flat content-addressed evidence set + recomputable claims; a DAG is roadmap);
+  clarified `--assumes-current` must include every declared assumption; added
+  `NAMING.md` name record; tests 10 → 11 (hardening test).
+- No runtime/wire break: existing certificates still verify with the same keys.
+
 # Changelog
 
 ## 0.1.0 — 2026-12-25

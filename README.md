@@ -5,7 +5,7 @@ gates, receipts and model/tool identity into a signed, content-addressed
 **assurance certificate** with explicit scope, assumptions, unknowns, freshness,
 delegation, continuity and disclosure primitives.
 
-> **Preview 0.1.0 — unaudited. Evidence is not truth.** Evidweft proves *who
+> **Preview 0.1.1 — unaudited. Evidence is not truth.** Evidweft proves *who
 > asserted what, over which exact bytes, with which recomputable claims, under
 > which assumptions and policy*. It does not prove a model's intent, replace a
 > runtime gate, or make a legal/compliance determination. Read
@@ -66,7 +66,7 @@ Three questions a certificate must keep separate:
 | Selective disclosure (salted commitment/reveal) | ✅ primitive; **not** ZK, not encryption, not yet embedded in certificates |
 | Human report (`report.md`) with assumptions/unknowns/limits/right-of-reply | ✅ |
 | CLI: keygen, issue, verify, witness, witness-verify, delegation-verify, commit, reveal | ✅ |
-| Tests (`node --test`) | 10 tests (tamper, stale, drift, wrong key, wrong root, witness tamper, etc.) |
+| Tests (`node --test`) | 11 tests (tamper, stale, drift, wrong key, wrong root, witness tamper, hardening, etc.) |
 | Package / GitHub Release | source + signed release assets (see Releases) |
 
 **Not implemented / explicitly not claimed:** Python or packaged browser verifier
@@ -84,7 +84,7 @@ Requires **Node ≥ 22.18** (WebCrypto Ed25519). No runtime dependencies.
 ```bash
 git clone https://github.com/jiangyilun666/evidweft.git
 cd evidweft
-node --test                     # 10 tests
+node --test                     # 11 tests
 node scripts/demo.mjs           # verify committed pass/fail bundles + witness
 ```
 
@@ -142,7 +142,8 @@ fails, but the certificate/report are still written for inspection.)
 
 **Stale / drift**: verify with `--now 2026-12-26T12:00:01Z` → `E_STALE`; with
 `--assumes-current` where `model.digest` differs → `E_ASSUMPTION_DRIFT`; matching
-assumptions pass. **Missing trust key**: the TrustGate claim would be recomputed
+assumptions pass. `--assumes-current` must include **every** declared assumption
+(an omitted assumption counts as drift). **Missing trust key**: the TrustGate claim would be recomputed
 at E2, not E3; the certificate's claim recomputation mismatches → rejected. This
 is intentional: a claimed E3 cannot be checked without the pinned artifact key.
 
@@ -250,13 +251,13 @@ src/delegation.mjs       signed attenuated delegation chain
 src/disclosure.mjs       salted commitment/reveal
 src/keys.mjs             demo key file helpers
 examples/                vendored evidence, demo keys, bundles, policy
-test/evidweft.test.mjs   10 tests
+test/evidweft.test.mjs   11 tests
 SPEC.md / THREAT-MODEL.md / NAMING.md / SECURITY.md / CHANGELOG.md
 ```
 
 ## Verification status & honest limits
 
-- `node --test`: **10 pass**; `node scripts/demo.mjs`: pass/fail/stale/drift/
+- `node --test`: **11 pass**; `node scripts/demo.mjs`: pass/fail/stale/drift/
   witness checks; CI runs both.
 - This is a **preview, not audited**; no SLA, no certification.
 - The demo evidence is synthetic/curated: TrustGate demo evidence is the
