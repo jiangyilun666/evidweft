@@ -1,6 +1,6 @@
 # Release signing & verification
 
-`v0.1.0` (and later) releases attach:
+Releases (v0.1.0 and later) attach:
 
 - `evidweft-<version>.tgz` — the exact published package tarball
 - `SHA256SUMS` — tarball SHA-256

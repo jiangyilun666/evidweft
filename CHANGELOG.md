@@ -1,3 +1,15 @@
+## 0.1.2 — 2026-12-25
+
+Docs consistency release (no code/wire change):
+
+- README/SPEC/SECURITY/THREAT-MODEL/release docs now consistently describe the
+  0.1.x preview (removed stale 0.1.0-only wording; current version 0.1.2).
+- Clarified that v0.1.x has a flat evidence set and that DAG/claim graph,
+  revocation lists, ZK, Python/browser packaging and further adapters are
+  roadmap, not implemented.
+- Tests remain 11; demo bundles and certificate digest unchanged; release
+  assets refreshed (same maintainer-held key, manifest commit == this tag).
+
 ## 0.1.1 — 2026-12-25
 
 Hardening / honesty pass (no wire-format break):

@@ -1,6 +1,6 @@
 # Security policy — Evidweft
 
-**Status:** preview 0.1.1, **not audited**. Do not deploy as a production trust
+**Status:** preview 0.1.2, **not audited**. Do not deploy as a production trust
 boundary without independent review and appropriate key management.
 
 ## Reporting

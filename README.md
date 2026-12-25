@@ -5,7 +5,7 @@ gates, receipts and model/tool identity into a signed, content-addressed
 **assurance certificate** with explicit scope, assumptions, unknowns, freshness,
 delegation, continuity and disclosure primitives.
 
-> **Preview 0.1.1 — unaudited. Evidence is not truth.** Evidweft proves *who
+> **Preview 0.1.2 — unaudited. Evidence is not truth.** Evidweft proves *who
 > asserted what, over which exact bytes, with which recomputable claims, under
 > which assumptions and policy*. It does not prove a model's intent, replace a
 > runtime gate, or make a legal/compliance determination. Read
@@ -51,7 +51,7 @@ Three questions a certificate must keep separate:
 3. **Assurance & scope** — at what level, for which actions, with which
    assumptions, until when, and what remains unknown?
 
-## What is implemented in 0.1.0
+## What is implemented in 0.1.x
 
 | Piece | Status |
 |---|---|
@@ -189,13 +189,13 @@ new keys.
 
 | Grade | What the verifier actually did |
 |---|---|
-| **E0** | reserved (self-declared; no adapter emits it in 0.1.0) |
+| **E0** | reserved (self-declared; no adapter emits it in 0.1.x) |
 | **E1** | artifact bytes content-addressed in a signed certificate; generic adapter only |
 | **E2** | adapter re-verified the artifact's declared invariants |
 | **E3** | adapter also verified the artifact's Ed25519 signature against a **caller-pinned** key |
 | **E4** | reserved for external audit; **not auto-assigned** |
 
-Per adapter in 0.1.0:
+Per adapter in 0.1.x:
 
 - **TrustGate**: E2 = policy digest + receipt hash chain + call/receipt
   fingerprints + counts recomputed; E3 additionally verifies the TrustGate
@@ -217,14 +217,14 @@ certificate is a vector with explicit gaps, never a single “trust score”.
 
 - **TrustGate**: read-only adapter over `trustgate.evidence/v1`; future option:
   a TrustGate **plugin** that issues an Evidweft certificate as evidence (not in
-  0.1.0). TrustGate remains the gate; its decisions/approvals/plugins evidence is
+  0.1.x). TrustGate remains the gate; its decisions/approvals/plugins evidence is
   what gets composed.
 - **mcp-tool-poisoning-audit**: adapter consumes `mcp-audit/v1` evidence;
   complaint/dossier can reference a certificate digest. Static audit remains the
   authority for its verdict and attestation.
 - **omni-receipt / omni-guard / agent-sandbox / omni-model-sign / agent-supply**:
   intended adapters/claims (receipts, guard attestation, constraints, model
-  identity, supply attestation); **not implemented** in 0.1.0. The adapter
+  identity, supply attestation); **not implemented** in 0.1.x. The adapter
   interface is `src/adapters/*.mjs` (`analyze` returns deterministic claims +
   unknown/assumption lists).
 - **agent-contract / agent-deal**: policy requirements can be expressed as
@@ -264,7 +264,7 @@ SPEC.md / THREAT-MODEL.md / NAMING.md / SECURITY.md / CHANGELOG.md
   TrustGate demo dataset; MCP audit samples (`notes-mcp`, `notes-mcp-pro`) are
   synthetic. Vendor provenance: TrustGate demo commit and audit repo commit are
   recorded in [examples/vendor/PROVENANCE.md](examples/vendor/PROVENANCE.md).
-- **No revocation list** in 0.1.0; lifecycle = TTL + assumptions drift + witness
+- **No revocation list** in 0.1.x; lifecycle = TTL + assumptions drift + witness
   checkpoints + re-issue. A compromised issuer key can sign false certificates;
   pin keys and rotate; no HSM/KMS/threshold issuance.
 - `independence` is declared, not cryptographically proven; witness is a local

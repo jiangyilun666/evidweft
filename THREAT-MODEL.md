@@ -1,4 +1,4 @@
-# Evidweft threat model (v0.1.1)
+# Evidweft threat model (v0.1.x)
 
 This is a **preview** threat model, not a third-party audit. It states what the
 current code does and does not defend, so users do not over-read a certificate.

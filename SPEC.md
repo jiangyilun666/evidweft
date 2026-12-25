@@ -1,6 +1,6 @@
 # Evidweft Specification v1 (preview)
 
-**Status:** draft / reference implementation 0.1.1 (2026-12-25, unaudited)
+**Status:** draft / reference implementation 0.1.2 (2026-12-25, unaudited)
 **Name:** Evidweft — evidence + weft (the cross-thread that binds a fabric).
 **Purpose:** a **Trust & Evidence Fabric** for AI agents: compose existing evidence
 artifacts into a signed, content-addressed **assurance certificate** (v0.1.x uses a flat evidence set; a claim/counter-evidence DAG is roadmap) with explicit
@@ -161,7 +161,7 @@ deterministic and throw on invalid evidence. Shipped:
   those remain `mcp-tool-poisoning-audit`'s independent verifier's job.
 - **generic**: any bytes; E1 hash-bound only; no semantic verification.
 
-Future adapters (not implemented in 0.1.0): omni-receipt, agent-supply, omni-guard,
+Future adapters (not implemented in 0.1.x): omni-receipt, agent-supply, omni-guard,
 agent-sandbox, omni-model-sign, agent-contract. Adding one requires a conformance
 vector and explicit unknowns.
 
@@ -188,7 +188,7 @@ delegator/delegate keys, scope (`actions`, `tools`, `resources`, `dataClasses`,
 `--root-public-key`, checks signatures, linkage (id + key), time window, and
 **attenuation**: child scope ⊆ parent scope, child expiry ≤ parent, child
 `issuedAt` ≥ parent. No widening allowed. Issuance is a library API
-(`issueDelegation`/`signDelegation`); no CLI issuance in 0.1.0.
+(`issueDelegation`/`signDelegation`); no CLI issuance in 0.1.x.
 
 ## 10. Selective disclosure (commitment/reveal, v1)
 
@@ -240,7 +240,7 @@ registry; no legal determination.
 
 ## 14. Honest limits (must be read)
 
-- No third-party audit; preview 0.1.0; no SLA.
+- No third-party audit; preview 0.1.x; no SLA.
 - E2/E3 are about artifact integrity/signature and declared invariants; they do
   not prove the underlying runtime decision replay (TrustGate) or audit
   attestation signature (MCP audit) — those stay with their own verifiers.
