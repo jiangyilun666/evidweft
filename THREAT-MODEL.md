@@ -1,0 +1,74 @@
+# Evidweft threat model (v0.1.0)
+
+This is a **preview** threat model, not a third-party audit. It states what the
+current code does and does not defend, so users do not over-read a certificate.
+
+## 1. Assets
+
+- Evidence artifacts (content-addressed bytes) and their internal invariants
+  (TrustGate receipt chain/policy digest/fingerprints; MCP audit structure).
+- Certificate claims, assurance vector, assumptions, policy binding and Ed25519
+  signature.
+- Trust anchors: pinned issuer public keys (`--public-key`) and caller-supplied
+  artifact keys (`--trust-key adapter=...`).
+- Delegation chains (authority scope, expiry, attenuation) and witness logs.
+- Selective-disclosure values/salts; demo private keys in `examples/keys/` must
+  never be used as production keys.
+
+## 2. Actors & trust assumptions
+
+- **Issuer** signs certificates with an Ed25519 key. The verifier trusts only the
+  pinned key; there is no TOFU, no central PKI, no revocation service in 0.1.0.
+- **Evidence producer** (TrustGate / audit tool / generic artifact source) signs
+  or emits artifacts. E2 verifies declared invariants; E3 additionally checks an
+  Ed25519 signature against a caller-pinned key.
+- **Verifier** is the consumer's process using Evidweft; it must pin the issuer
+  key and pass artifact trust keys explicitly.
+- **Witness** is an optional separate signer of certificate-digest checkpoints.
+  Its independence is operational, not enforced.
+- **Policy author** writes minimum-assurance rules; misconfiguration is a
+  consumer risk (e.g. `requireEvidence: "E1"` accepts hash-only evidence).
+
+## 3. Threats, mitigations and residual risk
+
+| # | Threat | v0.1.0 mitigation | Residual / not covered |
+|---|---|---|---|
+| T1 | Certificate/evidence tampering after issuance | certificate signature; evidence sha256 binding; claims recomputed and compared; adapter re-verification | compromised issuer key or verifier host |
+| T2 | Evidence issuer lies about facts | adapters re-check internal invariants (E2/E3); unknowns/counterEvidence mandatory; policy can require facts | E2/E3 prove integrity/signature, not truth; audit is static/synthetic; TrustGate decision replay not re-run by Evidweft |
+| T3 | TrustGate decision replay mismatch | NOT replayed; claim says so; use TrustGate verifier | certificate can still be issued over a chain whose decisions would fail replay; policy/humans must require the proper verification |
+| T4 | Audit evidence signature/artifacts false | NOT re-verified by Evidweft; explicitly recorded; audit verifier remains authoritative | E2 only covers structure/verdict/quarantine consistency |
+| T5 | Replay/over-claim: certificate claims grade not derivable from evidence | verifier recomputes claims and evidence grade; rejects over-claim; `--trust-key` required for E3 | a caller who accepts a weaker policy can still accept E2 |
+| T6 | Stale evidence / changed model, policy, tool or dependency | `validUntil` + `--now`; `assumes` + `--assumes-current` drift → verification failure; policy `requireFresh`/`maxAgeSeconds` | no automatic re-attestation or revocation feed in v0.1.0; operators must run checks and update |
+| T7 | Policy downgrade / misconfiguration | policy digest binding; verifier rejects stale/drift; explicit policy evaluation output | policy author may choose low requirements; no central policy authority |
+| T8 | Issuer key compromise / single maintainer | pinned-key model; key rotation via new release; demo keys clearly marked | no HSM/KMS, no threshold/multi-sig issuance, no revocation list; compromised key can sign arbitrary valid certificates |
+| T9 | Witness split-view / log tampering / collusion | prev-hash chain + per-entry Ed25519 signature + pinned witness key; missing-certificate check | a local file is not a distributed transparency log; one witness can sign false checkpoints or withhold; no gossip/consistency proofs; witness independence not verified |
+| T10 | Delegation widening / replay | signatures, parentDigest, delegator id+key linkage, scope/expiry attenuation, time window, pinned root key | no revocation list; issuance CLI not shipped; nonce replay not tracked; identity binding beyond keys is out of scope |
+| T11 | Privacy leak in evidence / report | evidence bundle is explicit; report flags unknowns/counterEvidence; commitment/reveal primitive exists | no redaction/encryption/ZK in v0.1.0; artifacts and report may contain raw arguments/secrets; do not publish bundles without review |
+| T12 | Selective-disclosure over-claim | commitment/reveal is documented as neither ZK nor encryption; salts must be ≥16 hex chars | not embedded in certificates; not a confidentiality mechanism |
+| T13 | Adapter supply chain / malicious adapter code | adapters are in-repo, deterministic, no network/exec; tests cover tamper/invalid cases | third-party adapters are not sandboxed; running untrusted adapter code is deployment trust |
+| T14 | Verifier supply chain | zero runtime deps; Node WebCrypto; tests/CI | no independent binary/audit; supply chain of Node/OS not covered |
+| T15 | Identity / Sybil / org spoofing | keys + optional delegation; independence declared with basis | `independence` is a claim, not a proof of separate organization; no identity proofing |
+| T16 | Availability / loss | evidence bytes + report + optional witness log | no escrow/backup; losing local bundle/witness log loses continuity |
+| T17 | Legal/compliance misuse | report says evidence ≠ truth; no verdict beyond evidence; incident/right-of-reply text | not a legal opinion, certification, malware verdict, or adjudication |
+
+## 4. Explicit non-goals in 0.1.0
+
+Revocation lists, external audit profiles (E4 auto-assignment), ZK proofs,
+encryption/audience-bound disclosure, distributed transparency logs, Python /
+packaged browser verifiers, automatic policy enforcement at runtime, TrustGate
+decision replay, MCP audit attestation re-verification, omni-receipt/agent-supply/
+omni-guard adapters, identity proofing, and settlement integration.
+
+## 5. Operational guidance
+
+- Pin issuer/witness/root keys out-of-band; never trust keys embedded only in an
+  untrusted bundle.
+- Require `E3` where the artifact issuer signature matters and pass the correct
+  `--trust-key`; require `E2` at minimum for composition.
+- Treat `same-operator` independence as not independent; use a separate witness
+  key/operator if independence matters.
+- Do not publish raw evidence bundles without reviewing arguments/secrets.
+- Re-run verification with `--assumes-current` after model/policy/tool changes;
+  short TTLs are not a substitute for re-attestation.
+- For high-severity conclusions, require human review and preserve counter-evidence
+  and the right of reply.

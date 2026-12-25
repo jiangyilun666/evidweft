@@ -1,0 +1,287 @@
+# Evidweft
+
+**The Trust & Evidence Fabric for AI agents.** Weave evidence from audit, runtime
+gates, receipts and model/tool identity into a signed, content-addressed
+**assurance certificate** with explicit scope, assumptions, unknowns, freshness,
+delegation, continuity and disclosure primitives.
+
+> **Preview 0.1.0 — unaudited. Evidence is not truth.** Evidweft proves *who
+> asserted what, over which exact bytes, with which recomputable claims, under
+> which assumptions and policy*. It does not prove a model's intent, replace a
+> runtime gate, or make a legal/compliance determination. Read
+> [SPEC.md](SPEC.md), [THREAT-MODEL.md](THREAT-MODEL.md) and the limits below.
+
+**Name:** coined from *evidence* + *weft* (the cross-thread of a fabric).
+Collision checks and rejected candidates are recorded in [NAMING.md](NAMING.md)
+(npm/PyPI/GitHub/web/domains checked 2026-12-25; **not** a trademark clearance).
+No npm package is published; `package.json` is `private: true`. Distribution is
+GitHub Release + source. See [NAMING.md](NAMING.md) for the name record.
+
+---
+
+## Why this exists
+
+Existing components answer separate questions:
+
+| Layer | Existing work | Evidweft's role |
+|---|---|---|
+| Runtime gate | TrustGate, omni-guard | reads TrustGate evidence; **does not block or re-implement policy** |
+| Pre-admission audit | mcp-tool-poisoning-audit, agent-supply | `mcp-audit` adapter → tool-poisoning claim |
+| Receipts / timestamps | omni-receipt | content-addressed evidence entries; no replacement |
+| Sandbox | agent-sandbox | consumes environment/assumption digests (adapter roadmap) |
+| Identity / signing | omni-model-sign, keys | pinned trust anchors; delegation-chain verifier |
+| Promise keeping | agent-contract, agent-deal | policy can require certificates; no settlement logic here |
+| Desktop / orchestration | OMNI | certificate/report display; no UI here |
+
+**Gap addressed:** the *composition layer*. Observability, guardrails, identity
+and supply-chain provenance exist in the market as point solutions; an agent
+action can span all of them without a portable, time-aware, independently
+verifiable **assurance certificate** that states its own scope/assumptions/
+unknowns and supports witness continuity and dispute. Evidweft is a small,
+open, zero-dependency reference for that layer. It does **not** claim that no
+other project or standard (SLSA/in-toto, Sigstore, C2PA, W3C VC, SPIFFE/SPIRE,
+OPA/Cedar, NIST AI RMF, ISO 42001, DORA-style observability) covers parts of
+this; the bet is on **composition + honesty + standalone usability**, not on
+being the only or "strongest" system.
+
+Three questions a certificate must keep separate:
+
+1. **Integrity** — are these exact bytes the ones the issuer signed?
+2. **Claim** — what facts does an adapter actually re-derive from them?
+3. **Assurance & scope** — at what level, for which actions, with which
+   assumptions, until when, and what remains unknown?
+
+## What is implemented in 0.1.0
+
+| Piece | Status |
+|---|---|
+| `evidweft.certificate/v1` schema + Ed25519 signing + pinned-key verification | ✅ |
+| Evidence content-addressing (bundle `evidence/<sha256>.json`) + claim recomputation | ✅ |
+| Assurance vector: evidence **E0–E4**, independence, freshness, coverage/unknowns | ✅ (E4 reserved; not auto-assigned) |
+| Trust policy: claims, facts subset, evidence floor, freshness, max age, independence set | ✅ |
+| Freshness / expiry / `assumes` drift (`--assumes-current`) | ✅ |
+| Adapters: **TrustGate** (chain/policyDigest/fingerprints/counts + optional signature), **MCP audit** (structure/verdict/quarantine/confidence), **generic** (hash only) | ✅ |
+| Witness checkpoint log (append-only hash chain + Ed25519 checkpoints) | ✅ local file; **not** a distributed transparency log |
+| Delegation chain verifier (root key pin, linkage, scope attenuation, expiry) | ✅ library + `delegation-verify` CLI (issuance via library API) |
+| Selective disclosure (salted commitment/reveal) | ✅ primitive; **not** ZK, not encryption, not yet embedded in certificates |
+| Human report (`report.md`) with assumptions/unknowns/limits/right-of-reply | ✅ |
+| CLI: keygen, issue, verify, witness, witness-verify, delegation-verify, commit, reveal | ✅ |
+| Tests (`node --test`) | 10 tests (tamper, stale, drift, wrong key, wrong root, witness tamper, etc.) |
+| Package / GitHub Release | source + signed release assets (see Releases) |
+
+**Not implemented / explicitly not claimed:** Python or packaged browser verifier
+(core modules are WebCrypto/`Uint8Array` and Node-only CLI; browser bundling is
+untested), revocation lists, E4 auto-assignment, ZK, encryption/audience-bound
+disclosure, distributed witness/gossip, TrustGate decision replay, MCP audit
+attestation/raw-artifact re-verification, omni-receipt/agent-supply/omni-guard/
+agent-sandbox/omni-model-sign adapters, runtime enforcement, identity proofing,
+settlement, legal/compliance certification. No third-party audit.
+
+## Quick start
+
+Requires **Node ≥ 22.18** (WebCrypto Ed25519). No runtime dependencies.
+
+```bash
+git clone https://github.com/jiangyilun666/evidweft.git
+cd evidweft
+node --test                     # 10 tests
+node scripts/demo.mjs           # verify committed pass/fail bundles + witness
+```
+
+### Issue a certificate from real evidence
+
+The repo vendors two real artifacts for the demo:
+
+- `examples/vendor/trustgate/evidence.json` — TrustGate demo evidence (11 calls;
+  policy `trustgate/agent-default`; signed with the TrustGate demo issuer key
+  `examples/vendor/trustgate/issuer.pub.json`)
+- `examples/vendor/mcp-audit/notes-mcp.evidence.json` / `notes-mcp-pro.evidence.json`
+  — audit evidence from `mcp-tool-poisoning-audit` (synthetic samples; pass/fail)
+
+```bash
+node bin/evidweft.mjs issue \
+  --subject agent:demo-agent \
+  --evidence trustgate=examples/vendor/trustgate/evidence.json \
+  --evidence mcp-audit=examples/vendor/mcp-audit/notes-mcp.evidence.json \
+  --key examples/keys/demo-issuer.key.json \
+  --trust-key trustgate=examples/vendor/trustgate/issuer.pub.json \
+  --policy examples/policy-require.json \
+  --now 2026-12-25T12:00:00Z \
+  --assume model.digest=sha256:demo-model \
+  --assume tool.manifest=sha256:notes-mcp \
+  --out examples/bundles/pass
+```
+
+Output: `examples/bundles/pass/{certificate.json,report.md,evidence/…}`.
+Verify (pinned issuer key + artifact trust key + policy):
+
+```bash
+node bin/evidweft.mjs verify \
+  --bundle examples/bundles/pass \
+  --public-key examples/keys/demo-issuer.pub.json \
+  --trust-key trustgate=examples/vendor/trustgate/issuer.pub.json \
+  --policy examples/policy-require.json \
+  --now 2026-12-25T12:05:00Z
+# VERIFIED — agent:demo-agent · E2 effective E2 · freshness fresh · policy PASS
+```
+
+**Fail-closed demo**: the same policy with `notes-mcp-pro` (audit verdict `fail`,
+quarantine `search_notes`, `read_note`) yields a **valid certificate as evidence
+of failure**, but policy verification is **REJECTED** (`E_POLICY_FACT`):
+
+```bash
+node bin/evidweft.mjs verify --bundle examples/bundles/fail \
+  --public-key examples/keys/demo-issuer.pub.json \
+  --trust-key trustgate=examples/vendor/trustgate/issuer.pub.json \
+  --policy examples/policy-require.json --now 2026-12-25T12:05:00Z
+# REJECTED … policy FAIL · E_POLICY_FACT: claim pre_admission.tool_poisoning facts do not satisfy required subset
+```
+
+(The `fail` bundle is issued with the same policy; `issue` exits 1 when policy
+fails, but the certificate/report are still written for inspection.)
+
+**Stale / drift**: verify with `--now 2026-12-26T12:00:01Z` → `E_STALE`; with
+`--assumes-current` where `model.digest` differs → `E_ASSUMPTION_DRIFT`; matching
+assumptions pass. **Missing trust key**: the TrustGate claim would be recomputed
+at E2, not E3; the certificate's claim recomputation mismatches → rejected. This
+is intentional: a claimed E3 cannot be checked without the pinned artifact key.
+
+Witness a certificate with a separate key:
+
+```bash
+node bin/evidweft.mjs witness --certificate examples/bundles/pass/certificate.json \
+  --key examples/keys/demo-witness.key.json --log examples/bundles/pass/witness.jsonl \
+  --name demo-witness --now 2026-12-25T12:01:00Z
+node bin/evidweft.mjs witness-verify --log examples/bundles/pass/witness.jsonl \
+  --public-key examples/keys/demo-witness.pub.json \
+  --certificate examples/bundles/pass/certificate.json
+```
+
+### CLI
+
+```
+evidweft keygen --out <prefix>
+evidweft issue  --subject <type:id> --evidence <adapter>=<file> [--evidence ...]
+                --key <issuer.key.json> --out <bundle>
+                [--valid-for <sec>] [--now <ISO>] [--assume k=v]...
+                [--trust-key <adapter>=<pub.json>]... [--policy <policy.json>]
+                [--independence <level>] [--independence-basis <text>]
+evidweft verify --bundle <dir> --public-key <issuer.pub.json>
+                [--policy <policy.json>] [--trust-key <adapter>=<pub.json>]...
+                [--now <ISO>] [--assumes-current <json>] [--json]
+evidweft witness --certificate <c> --key <witness.key.json> --log <file> [--name] [--now]
+evidweft witness-verify --log <file> --public-key <witness.pub.json> [--certificate <c>] [--json]
+evidweft delegation-verify --chain <chain.json> --root-public-key <root.pub.json> [--now <ISO>] [--json]
+evidweft commit --value <text> [--salt <hex>] [--json]
+evidweft reveal --value <text> --salt <hex> --commitment <hex> [--json]
+evidweft version | help
+```
+
+`--subject` is `<type>:<id>` (e.g. `agent:demo-agent`, `tool:notes-mcp`,
+`action:…`). `--evidence` format is `<adapter>=<path>`; repeatable. For
+`trustgate`, pass `--trust-key trustgate=examples/vendor/trustgate/issuer.pub.json`
+to lift the claim from E2 to E3. **Demo keys in `examples/keys/` are committed
+only for reproducibility — never use them in production.** `keygen` creates
+new keys.
+
+## Assurance vector (what the grades mean)
+
+| Grade | What the verifier actually did |
+|---|---|
+| **E0** | reserved (self-declared; no adapter emits it in 0.1.0) |
+| **E1** | artifact bytes content-addressed in a signed certificate; generic adapter only |
+| **E2** | adapter re-verified the artifact's declared invariants |
+| **E3** | adapter also verified the artifact's Ed25519 signature against a **caller-pinned** key |
+| **E4** | reserved for external audit; **not auto-assigned** |
+
+Per adapter in 0.1.0:
+
+- **TrustGate**: E2 = policy digest + receipt hash chain + call/receipt
+  fingerprints + counts recomputed; E3 additionally verifies the TrustGate
+  signature with `--trust-key trustgate=…`. **Decision replay is not re-executed**
+  (explicit unknown; use TrustGate's verifier for that).
+- **MCP audit**: E2 = structure + verdict↔findings + quarantine subset/fail-all +
+  confidence consistency. **Raw artifacts and audit-attestation signature are not
+  re-verified** (explicit unknown; use `verify_evidence.py` from
+  `mcp-tool-poisoning-audit`).
+- **generic**: E1 only; no semantic check.
+
+`independence` (`same-operator`, `separate-key`, `separate-org`, `multi-party`,
+`unknown`) is **declared** with a basis; v1 cannot prove org separation.
+`freshness` is computed at verification (`fresh`, `stale`, `drift`, `unknown`).
+`coverage` is per-claim scope plus assumptions/unknowns/counterEvidence. A
+certificate is a vector with explicit gaps, never a single “trust score”.
+
+## Composition (no conflicts)
+
+- **TrustGate**: read-only adapter over `trustgate.evidence/v1`; future option:
+  a TrustGate **plugin** that issues an Evidweft certificate as evidence (not in
+  0.1.0). TrustGate remains the gate; its decisions/approvals/plugins evidence is
+  what gets composed.
+- **mcp-tool-poisoning-audit**: adapter consumes `mcp-audit/v1` evidence;
+  complaint/dossier can reference a certificate digest. Static audit remains the
+  authority for its verdict and attestation.
+- **omni-receipt / omni-guard / agent-sandbox / omni-model-sign / agent-supply**:
+  intended adapters/claims (receipts, guard attestation, constraints, model
+  identity, supply attestation); **not implemented** in 0.1.0. The adapter
+  interface is `src/adapters/*.mjs` (`analyze` returns deterministic claims +
+  unknown/assumption lists).
+- **agent-contract / agent-deal**: policy requirements can be expressed as
+  `requireEvidence` / `requireClaims` / `requireFacts`; settlement integration is
+  intentionally out of scope.
+- **OMNI**: could display certificate/assurance/freshness/witness state; no
+  desktop code here.
+- **No conflict by design**: no runtime interception, no new identity/policy
+  engine, no evidence store replacement, no central registry, no new crypto
+  algorithm. Everything is content-addressed JSON + Ed25519/WebCrypto.
+
+## Layout
+
+```
+bin/evidweft.mjs         CLI
+src/canonical.mjs        canonical JSON
+src/crypto.mjs           WebCrypto SHA-256 / Ed25519
+src/assurance.mjs        vector vocabulary & min/ordering
+src/adapters/            trustgate / mcp-audit / generic
+src/certificate.mjs      issue + verify + policy + freshness/drift
+src/report.mjs           human report (assumptions/unknowns/limits/dispute)
+src/witness.mjs          signed checkpoint log
+src/delegation.mjs       signed attenuated delegation chain
+src/disclosure.mjs       salted commitment/reveal
+src/keys.mjs             demo key file helpers
+examples/                vendored evidence, demo keys, bundles, policy
+test/evidweft.test.mjs   10 tests
+SPEC.md / THREAT-MODEL.md / NAMING.md / SECURITY.md / CHANGELOG.md
+```
+
+## Verification status & honest limits
+
+- `node --test`: **10 pass**; `node scripts/demo.mjs`: pass/fail/stale/drift/
+  witness checks; CI runs both.
+- This is a **preview, not audited**; no SLA, no certification.
+- The demo evidence is synthetic/curated: TrustGate demo evidence is the
+  TrustGate demo dataset; MCP audit samples (`notes-mcp`, `notes-mcp-pro`) are
+  synthetic. Vendor provenance: TrustGate demo commit and audit repo commit are
+  recorded in [examples/vendor/PROVENANCE.md](examples/vendor/PROVENANCE.md).
+- **No revocation list** in 0.1.0; lifecycle = TTL + assumptions drift + witness
+  checkpoints + re-issue. A compromised issuer key can sign false certificates;
+  pin keys and rotate; no HSM/KMS/threshold issuance.
+- `independence` is declared, not cryptographically proven; witness is a local
+  signed log, not a distributed/gossiped transparency log; a compromised witness
+  can sign false checkpoints.
+- Selective disclosure is commitment/reveal only; **not ZK**, not encryption.
+  Evidence bundles and reports can contain raw arguments — review before sharing.
+- TrustGate decision replay and MCP audit attestation/raw-artifact checks are
+  **not** re-executed by Evidweft; those components remain authoritative.
+- No npm publication / npm provenance; future npm name would be `evidweft` (npm
+  404 at check) or a maintainer-owned scope, subject to credentials. The empty
+  registry entry is not reserved. See [NAMING.md](NAMING.md).
+- No Python or packaged browser verifier; core modules are WebCrypto-based and
+  Node test coverage only. See [SPEC.md §14](SPEC.md#14-honest-limits-must-be-read).
+- **Not** a claim of "唯一/最强"; it is a small reference implementation of the
+  composition layer, meant to be useful alone or with TrustGate/ATS/OMNI/MCP
+  trust plane.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

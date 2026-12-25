@@ -1,0 +1,273 @@
+#!/usr/bin/env node
+// Evidweft CLI — evidence & assurance fabric for AI agents.
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import {
+  issueCertificate, verifyCertificate, CERT_FORMAT,
+} from '../src/certificate.mjs';
+import { sha256Hex } from '../src/crypto.mjs';
+import { canonical } from '../src/canonical.mjs';
+import { renderReport } from '../src/report.mjs';
+import { loadPrivateKey, loadPublicKey, writeKeyPair } from '../src/keys.mjs';
+import { appendWitness, verifyWitnessLog, WITNESS_FORMAT, certificateDigestOf } from '../src/witness.mjs';
+import { commitValue, verifyCommitment, randomSaltHex } from '../src/disclosure.mjs';
+import { ADAPTERS } from '../src/adapters/index.mjs';
+import { verifyDelegationChain } from '../src/delegation.mjs';
+
+const VERSION = '0.1.0';
+
+function usage() {
+  process.stdout.write(`evidweft ${VERSION} — evidence & assurance fabric for AI agents
+
+USAGE
+  evidweft keygen  --out <prefix>
+  evidweft issue   --subject <type:id> --evidence <adapter>=<file> [--evidence ...]
+                   --key <issuer.key.json> --out <bundle-dir>
+                   [--valid-for <seconds>] [--now <ISO>] [--assume k=v]...
+                   [--trust-key <adapter>=<pub.json>]... [--policy <policy.json>]
+                   [--independence <level>] [--independence-basis <text>]
+                   [--issuer-name <name>] [--quiet]
+  evidweft verify  --bundle <bundle-dir> --public-key <issuer.pub.json>
+                   [--policy <policy.json>] [--trust-key <adapter>=<pub.json>]...
+                   [--now <ISO>] [--assumes-current <json>] [--json]
+  evidweft witness --certificate <certificate.json> --key <witness.key.json>
+                   --log <witness.jsonl> [--name <witness>] [--now <ISO>]
+  evidweft witness-verify --log <witness.jsonl> --public-key <witness.pub.json>
+                   [--certificate <certificate.json>] [--json]
+  evidweft commit  --value <text> [--salt <hex>] [--json]
+  evidweft reveal  --value <text> --salt <hex> --commitment <hex> [--json]
+  evidweft delegation-verify --chain <chain.json> --root-public-key <root.pub.json>
+                   [--now <ISO>] [--json]
+  evidweft version | help
+
+ADAPTERS
+  ${Object.keys(ADAPTERS).join(' · ')}
+
+NOTES
+  - Evidence ≠ truth. Certificates bind content-addressed evidence, recomputable
+    claims, an assurance vector, assumptions and a signed policy decision.
+  - Evidence signatures/invariants are re-verified by adapters; see SPEC.md for
+    exactly what each level E0..E4 means. No universal trust score is produced.
+  - Demo keys only; production keys belong in HSM/KMS. Preview, unaudited.
+`);
+}
+
+function parse(argv, booleans = []) {
+  const opts = {}; const rest = [];
+  const multi = new Set(['evidence', 'trust-key', 'assume']);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') { rest.push(...argv.slice(i + 1)); break; }
+    if (a.startsWith('--')) {
+      let key = a.slice(2); let val;
+      const eq = key.indexOf('=');
+      if (eq >= 0) { val = key.slice(eq + 1); key = key.slice(0, eq); }
+      if (booleans.includes(key)) opts[key] = val === undefined ? true : val !== 'false';
+      else if (multi.has(key)) { if (val === undefined) val = argv[++i]; (opts[key] = opts[key] || []).push(val); }
+      else { if (val === undefined) val = argv[++i]; opts[key] = val; }
+    } else rest.push(a);
+  }
+  return { opts, rest };
+}
+
+function readBytes(file) { return readFileSync(resolve(file)); }
+function writeJson(file, data) { mkdirSync(dirname(resolve(file)), { recursive: true }); writeFileSync(resolve(file), JSON.stringify(data, null, 2) + '\n'); }
+
+async function cmdIssue(argv) {
+  const { opts } = parse(argv, ['quiet']);
+  if (!opts.subject || !opts.key || !opts.out || !opts.evidence || !opts.evidence.length) {
+    process.stderr.write('issue: --subject, --key, --out and at least one --evidence <adapter>=<file> are required\n'); return 2;
+  }
+  const m = /^([a-z][a-z0-9-]*):(.+)$/.exec(opts.subject);
+  if (!m) { process.stderr.write('issue: --subject must be <type>:<id> (e.g. agent:demo-agent)\n'); return 2; }
+  const subject = { type: m[1], id: m[2] };
+  if (opts['subject-version']) subject.version = opts['subject-version'];
+  const key = loadPrivateKey(opts.key);
+  const trustKeys = {};
+  for (const spec of opts['trust-key'] || []) {
+    const [adapter, file] = spec.split('=');
+    if (!adapter || !file) { process.stderr.write('issue: --trust-key must be <adapter>=<pub.json>\n'); return 2; }
+    trustKeys[adapter] = loadPublicKey(file);
+  }
+  const evidence = [];
+  for (const spec of opts.evidence) {
+    const idx = spec.indexOf('=');
+    if (idx <= 0) { process.stderr.write('issue: --evidence must be <adapter>=<file>\n'); return 2; }
+    evidence.push({ adapter: spec.slice(0, idx), bytes: readBytes(spec.slice(idx + 1)) });
+  }
+  const assumes = {};
+  for (const kv of opts.assume || []) {
+    const i = kv.indexOf('=');
+    if (i <= 0) { process.stderr.write('issue: --assume must be key=value\n'); return 2; }
+    const k = kv.slice(0, i); const v = kv.slice(i + 1);
+    let parsed = v;
+    try { parsed = JSON.parse(v); } catch { parsed = v; }
+    assumes[k] = parsed;
+  }
+  const policy = opts.policy ? JSON.parse(readFileSync(resolve(opts.policy), 'utf8')) : undefined;
+  const outDir = resolve(opts.out);
+  mkdirSync(join(outDir, 'evidence'), { recursive: true });
+  let res;
+  try {
+    res = await issueCertificate({
+      subject, evidence, key, issuerName: opts['issuer-name'] || 'evidweft-demo',
+      now: opts.now, validForSeconds: opts['valid-for'] ? Number(opts['valid-for']) : undefined,
+      assumes, independence: { level: opts.independence || 'same-operator', basis: opts['independence-basis'] || 'single operator in this preview' },
+      policy, trustKeys,
+    });
+  } catch (e) { process.stderr.write(`issue: ${e.message}\n`); return 2; }
+  for (const item of evidence) {
+    const digest = await sha256Hex(item.bytes);
+    writeFileSync(join(outDir, 'evidence', `${digest}.json`), item.bytes);
+  }
+  writeJson(join(outDir, 'certificate.json'), res.certificate);
+  let policyResult = null;
+  if (policy) {
+    // evaluate with a freshly loaded bundle in memory
+    const byDigest = {};
+    for (const item of evidence) byDigest[await sha256Hex(item.bytes)] = item.bytes;
+    const vr = await verifyCertificate({ certificate: res.certificate, evidenceBytesByDigest: byDigest, publicKey: key.publicKey, trustKeys, policy, now: opts.now });
+    policyResult = vr.policyResult;
+  }
+  writeFileSync(join(outDir, 'report.md'), renderReport({ certificate: res.certificate, certificateDigest: res.certificateDigest, policyResult }));
+  if (!opts.quiet) {
+    process.stdout.write(`certificate: ${join(outDir, 'certificate.json')}\n`);
+    process.stdout.write(`digest: ${res.certificateDigest}\n`);
+    process.stdout.write(`claims: ${res.certificate.claims.map((c) => c.property).join(', ')}\n`);
+    process.stdout.write(`assurance: ${res.certificate.assurance.evidence} · subject ${subject.type}:${subject.id}\n`);
+    if (policyResult) process.stdout.write(`policy: ${policyResult.name} ${policyResult.ok ? 'PASS' : 'FAIL'}${policyResult.ok ? '' : ' — ' + policyResult.errors.map((e) => e.code).join(',')}\n`);
+  }
+  return policyResult && !policyResult.ok ? 1 : 0;
+}
+
+async function loadBundle(dir) {
+  const root = resolve(dir);
+  const certificate = JSON.parse(readFileSync(join(root, 'certificate.json'), 'utf8'));
+  const byDigest = {};
+  const evDir = join(root, 'evidence');
+  if (existsSync(evDir)) {
+    for (const f of readdirSync(evDir)) {
+      if (!f.endsWith('.json')) continue;
+      const bytes = readFileSync(join(evDir, f));
+      byDigest[await sha256Hex(bytes)] = bytes;
+    }
+  }
+  return { certificate, byDigest };
+}
+
+async function cmdVerify(argv) {
+  const { opts } = parse(argv, ['json']);
+  if (!opts.bundle || !opts['public-key']) { process.stderr.write('verify: --bundle and --public-key are required\n'); return 2; }
+  const { certificate, byDigest } = await loadBundle(opts.bundle);
+  const pub = loadPublicKey(opts['public-key']);
+  const trustKeys = {};
+  for (const spec of opts['trust-key'] || []) {
+    const [adapter, file] = spec.split('=');
+    if (!adapter || !file) { process.stderr.write('verify: --trust-key must be <adapter>=<pub.json>\n'); return 2; }
+    trustKeys[adapter] = loadPublicKey(file);
+  }
+  const policy = opts.policy ? JSON.parse(readFileSync(resolve(opts.policy), 'utf8')) : undefined;
+  const assumesCurrent = opts['assumes-current'] ? JSON.parse(readFileSync(resolve(opts['assumes-current']), 'utf8')) : undefined;
+  const res = await verifyCertificate({ certificate, evidenceBytesByDigest: byDigest, publicKey: pub.publicKey, trustKeys, policy, now: opts.now, assumesCurrent });
+  if (opts.json) process.stdout.write(JSON.stringify(res, null, 2) + '\n');
+  else {
+    process.stdout.write(`${res.ok ? 'VERIFIED' : 'REJECTED'} — ${certificate.subject.type}:${certificate.subject.id} · ${certificate.assurance.evidence} effective ${res.effective.evidence} · freshness ${res.effective.freshness}${res.policyResult ? ` · policy ${res.policyResult.ok ? 'PASS' : 'FAIL'}` : ''}\n`);
+    for (const [k, v] of Object.entries(res.checks)) process.stdout.write(`  ${k}: ${v}\n`);
+    for (const e of res.errors) process.stdout.write(`  - ${e.code}: ${e.message}\n`);
+  }
+  return res.ok ? 0 : 1;
+}
+
+async function cmdWitness(argv) {
+  const { opts } = parse(argv, []);
+  if (!opts.certificate || !opts.key || !opts.log) { process.stderr.write('witness: --certificate, --key and --log are required\n'); return 2; }
+  const cert = JSON.parse(readFileSync(resolve(opts.certificate), 'utf8'));
+  const key = loadPrivateKey(opts.key);
+  let log = [];
+  if (existsSync(resolve(opts.log))) {
+    const raw = readFileSync(resolve(opts.log), 'utf8').trim();
+    if (raw) log = raw.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  }
+  const next = await appendWitness({ log, certificate: cert, key, name: opts.name || 'evidweft-witness', now: opts.now });
+  const entry = next[next.length - 1];
+  mkdirSync(dirname(resolve(opts.log)), { recursive: true });
+  writeFileSync(resolve(opts.log), next.map((e) => JSON.stringify(e)).join('\n') + '\n');
+  process.stdout.write(`witness checkpoint #${entry.seq} · certificate ${entry.certificateDigest} · hash ${entry.hash.slice(0, 16)}…\n`);
+  return 0;
+}
+
+async function cmdWitnessVerify(argv) {
+  const { opts } = parse(argv, ['json']);
+  if (!opts.log || !opts['public-key']) { process.stderr.write('witness-verify: --log and --public-key are required\n'); return 2; }
+  const raw = readFileSync(resolve(opts.log), 'utf8').trim();
+  const log = raw ? raw.split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const pub = loadPublicKey(opts['public-key']);
+  let expected;
+  if (opts.certificate) expected = await certificateDigestOf(JSON.parse(readFileSync(resolve(opts.certificate), 'utf8')));
+  const res = await verifyWitnessLog({ log, publicKey: pub.publicKey, expectedCertificateDigest: expected });
+  if (opts.json) process.stdout.write(JSON.stringify(res, null, 2) + '\n');
+  else {
+    process.stdout.write(`${res.ok ? 'VERIFIED' : 'REJECTED'} — witness log entries=${res.entries}${expected ? ` · certificate ${expected.slice(0, 16)}…` : ''}\n`);
+    for (const [k, v] of Object.entries(res.checks)) process.stdout.write(`  ${k}: ${v}\n`);
+    for (const e of res.errors) process.stdout.write(`  - ${e.code}: ${e.message}\n`);
+  }
+  return res.ok ? 0 : 1;
+}
+
+async function cmdDelegationVerify(argv) {
+  const { opts } = parse(argv, ['json']);
+  if (!opts.chain || !opts['root-public-key']) { process.stderr.write('delegation-verify: --chain and --root-public-key are required\n'); return 2; }
+  const chain = JSON.parse(readFileSync(resolve(opts.chain), 'utf8'));
+  const pub = loadPublicKey(opts['root-public-key']);
+  const res = await verifyDelegationChain({ chain, rootPublicKey: pub.publicKey, now: opts.now });
+  if (opts.json) process.stdout.write(JSON.stringify(res, null, 2) + '\n');
+  else {
+    process.stdout.write(`${res.ok ? 'VERIFIED' : 'REJECTED'} — delegation links=${res.links}\n`);
+    for (const [k, v] of Object.entries(res.checks)) process.stdout.write(`  ${k}: ${v}\n`);
+    for (const e of res.errors) process.stdout.write(`  - ${e.code}: ${e.message}\n`);
+  }
+  return res.ok ? 0 : 1;
+}
+
+async function cmdCommit(argv) {
+  const { opts } = parse(argv, ['json']);
+  if (opts.value === undefined) { process.stderr.write('commit: --value is required\n'); return 2; }
+  const out = await commitValue(opts.value, opts.salt || randomSaltHex());
+  if (opts.json) process.stdout.write(JSON.stringify(out, null, 2) + '\n');
+  else process.stdout.write(`commitment ${out.commitment}\nsalt ${out.salt}\n`);
+  return 0;
+}
+
+async function cmdReveal(argv) {
+  const { opts } = parse(argv, ['json']);
+  if (opts.value === undefined || !opts.salt || !opts.commitment) { process.stderr.write('reveal: --value, --salt and --commitment are required\n'); return 2; }
+  const ok = await verifyCommitment({ value: opts.value, salt: opts.salt, commitment: opts.commitment });
+  if (opts.json) process.stdout.write(JSON.stringify({ ok }, null, 2) + '\n');
+  else process.stdout.write(ok ? 'commitment MATCH\n' : 'commitment MISMATCH\n');
+  return ok ? 0 : 1;
+}
+
+async function main() {
+  const [sub, ...rest] = process.argv.slice(2);
+  if (!sub || sub === 'help' || sub === '--help' || sub === '-h') { usage(); return 0; }
+  if (sub === 'version' || sub === '--version' || sub === '-v') { process.stdout.write(`evidweft ${VERSION}\n`); return 0; }
+  const { opts } = parse(rest, []);
+  if (sub === 'keygen') {
+    if (!opts.out) { process.stderr.write('keygen: --out <prefix> is required\n'); return 2; }
+    const r = await writeKeyPair(opts.out);
+    process.stdout.write(`private: ${r.privateFile}\npublic: ${r.publicFile}\nkeyId: ${r.keyId}\n`);
+    return 0;
+  }
+  if (sub === 'issue') return cmdIssue(rest);
+  if (sub === 'verify') return cmdVerify(rest);
+  if (sub === 'witness') return cmdWitness(rest);
+  if (sub === 'witness-verify') return cmdWitnessVerify(rest);
+  if (sub === 'commit') return cmdCommit(rest);
+  if (sub === 'reveal') return cmdReveal(rest);
+  if (sub === 'delegation-verify') return cmdDelegationVerify(rest);
+  process.stderr.write(`unknown command: ${sub}\n`);
+  usage();
+  return 2;
+}
+
+main().then((code) => { process.exitCode = code; }).catch((e) => { process.stderr.write(`evidweft: ${e.message}\n`); process.exitCode = 2; });

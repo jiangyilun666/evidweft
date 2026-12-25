@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Unit + integration tests
+        run: node --test
+      - name: Demo verification (pass/fail/stale/drift/witness)
+        run: node scripts/demo.mjs
+      - name: Verify committed bundles explicitly
+        run: |
+          node bin/evidweft.mjs verify --bundle examples/bundles/pass \
+            --public-key examples/keys/demo-issuer.pub.json \
+            --trust-key trustgate=examples/vendor/trustgate/issuer.pub.json \
+            --policy examples/policy-require.json --now 2026-12-25T12:05:00Z
+          node bin/evidweft.mjs witness-verify --log examples/bundles/pass/witness.jsonl \
+            --public-key examples/keys/demo-witness.pub.json \
+            --certificate examples/bundles/pass/certificate.json
+      - name: Package dry-run
+        run: npm pack --dry-run

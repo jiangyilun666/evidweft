@@ -1,0 +1,6 @@
+{
+  "format": "evidweft.release-key/v1",
+  "alg": "Ed25519",
+  "publicKey": "WOP5qh_uiDzJJeURcWsqnmOFwIbS8FFCTFSkq9_XMss",
+  "keyId": "sha256:a5f24ae9cd5dc85e5c84502ec47d0c59099a450f0f3135eb948da2d3db10d4e9"
+}
