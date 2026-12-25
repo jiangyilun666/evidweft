@@ -1,0 +1,7 @@
+{
+  "algorithm": "ed25519",
+  "key_id": "sha256:ff0c9cb09c1c903549ced3b3eca7263ae3cca1920249ae719ce4630838681260",
+  "public_key": "2nWX4XL15Px1B0PKUxjGslilgwaOoRgWkTOdzHdB6zk",
+  "type": "agent-supply-public-key",
+  "version": 1
+}

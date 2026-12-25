@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Evidweft — browser verifier</title>
+  <style>
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; max-width: 920px; margin: 2rem auto; padding: 0 1rem; line-height: 1.45; color: #182026; }
+    h1 { font-size: 1.35rem; } label { display: block; margin: 1rem 0 .3rem; font-weight: 600; }
+    input[type=file] { width: 100%; } button { margin-top: 1rem; padding: .55rem 1rem; font: inherit; cursor: pointer; }
+    pre { background: #f5f7fa; border: 1px solid #d8dee6; padding: 1rem; overflow: auto; white-space: pre-wrap; }
+    .hint { color: #52606d; font-size: .86rem; } .err { color: #a4161a; font-weight: 700; } .ok { color: #176b2c; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>Evidweft — offline browser verifier</h1>
+  <p class="hint">Everything runs locally in this tab (WebCrypto); no network calls. Serve this repo over HTTP(S) (ES modules do not load from <code>file://</code>), e.g. <code>python -m http.server</code> from the repo root, then open <code>/verifiers/browser/</code>.</p>
+  <p class="hint"><strong>Scope:</strong> certificate signature, evidence digests, adapter re-derivation, claim facts/assurance, freshness and optional policy. Revocation, counter-evidence, witness/transparency logs are Node CLI features only. Evidence ≠ truth. Preview, unaudited.</p>
+  <label for="bundle">Bundle directory (contains certificate.json + evidence/*.json)</label>
+  <input id="bundle" type="file" webkitdirectory multiple />
+  <label for="issuer">Pinned issuer public key (.pub.json)</label>
+  <input id="issuer" type="file" accept=".json" />
+  <label for="tg">Optional: TrustGate public key (for E3)</label>
+  <input id="tg" type="file" accept=".json" />
+  <label for="supply">Optional: agent-supply public key (for E3)</label>
+  <input id="supply" type="file" accept=".json" />
+  <label for="receipt">Optional: omni-receipt embedded agent-supply public key (for E3)</label>
+  <input id="receipt" type="file" accept=".json" />
+  <label for="policy">Optional: policy JSON</label>
+  <input id="policy" type="file" accept=".json" />
+  <label for="now">Verify time (optional ISO; empty = now)</label>
+  <input id="now" type="text" placeholder="2026-12-25T12:05:00Z" />
+  <button id="go" type="button">Verify locally</button>
+  <pre id="out">No result yet.</pre>
+  <script type="module">
+    import { verifyBundleInBrowser } from './verifier.mjs';
+    const $ = (id) => document.getElementById(id);
+    async function text(file) { return file ? await file.text() : ''; }
+    async function bytes(file) { return file ? new Uint8Array(await file.arrayBuffer()) : null; }
+    $('go').addEventListener('click', async () => {
+      $('out').textContent = 'Verifying…'; $('out').className = '';
+      try {
+        const bundleFiles = Array.from($('bundle').files || []);
+        const byName = new Map(bundleFiles.map((f) => [f.name, f]));
+        const certFile = byName.get('certificate.json');
+        if (!certFile) throw new Error('bundle is missing certificate.json');
+        const evidenceFiles = {};
+        for (const f of bundleFiles) if (/^[0-9a-f]{64}\.json$/.test(f.name)) evidenceFiles[f.name] = await bytes(f);
+        const trustKeyTexts = {};
+        for (const [adapter, id] of [['trustgate', 'tg'], ['agent-supply', 'supply'], ['omni-receipt', 'receipt']]) {
+          const t = await text($(id).files && $(id).files[0]); if (t.trim()) trustKeyTexts[adapter] = t;
+        }
+        const result = await verifyBundleInBrowser({
+          certificateText: await certFile.text(), evidenceFiles,
+          publicKeyText: await text($('issuer').files && $('issuer').files[0]),
+          trustKeyTexts, policyText: await text($('policy').files && $('policy').files[0]),
+          now: $('now').value.trim() || undefined,
+        });
+        $('out').className = result.ok ? 'ok' : 'err';
+        $('out').textContent = (result.ok ? 'VERIFIED' : 'REJECTED') + '\n\n' + JSON.stringify(result, null, 2);
+      } catch (e) {
+        $('out').className = 'err'; $('out').textContent = 'ERROR: ' + (e && e.message ? e.message : String(e));
+      }
+    });
+  </script>
+</body>
+</html>

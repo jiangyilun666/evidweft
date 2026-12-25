@@ -1,3 +1,21 @@
+## 0.2.0 — 2026-12-25
+
+Feature release (new adapters, lifecycle/continuity, graph/counter-evidence, cross-implementation verifiers, conformance suite):
+
+- **Adapters (4 new; 7 total):**
+  - `agent-supply`: E2 = attestation digest + summary/findings consistency + verdict; **E3** = Ed25519 signature over `agent-supply-v1:attestation:<digest>` verified with `--trust-key agent-supply=<pub>` (supports agent-supply `{algorithm:"ed25519", public_key}` key file).
+  - `omni-receipt`: E2 = evidenceId derivation + supply digest + guard audit hash chain/root + anchor linkage + receipt auditAnchor/digest + witness structural agreement; **E3 only** = embedded agent-supply Ed25519 signature (`--trust-key omni-receipt=<agent-supply pub>`). **Not verified:** ES256 receipt/approval signatures, ES256 guard anchor, ES256 witness signatures, RFC 3161 timestamp (explicit unknowns).
+  - `omni-guard`: E2 = report contentDigest (volatile fields removed) + schema/summary; E3 **not supported** (unsigned report; guard audit anchor/receipts not verified).
+  - `agent-sandbox`: E2 = v5 attestation predicate/top-level consistency + code/policy hash linkage; E3 **not supported** (unsigned evidence; degraded/logical-only flagged).
+- **Revocation list** (`evidweft.revocations/v1`): Ed25519-signed entries; verify with `--revocations` + pinned `--revocation-key`; revoked certificate → `E_REVOKED`; no online lookup/gossip/freshness oracle; not retroactive proof.
+- **Claim DAG / counter-evidence:** optional signed `relations` (`supports | contradicts | derived-from | supersedes`) between claims; cycle/ref/dangling checks; `--relation from|to|type`; `contradicts` surfaced as disputed; policy `requireNoContradictions`. Signed rebuttals (`evidweft.counterevidence/v1`) via `rebut`, verified with `--counter-evidence` + pinned `--counter-key`; open counter-evidence fails verification; policy `requireNoCounterEvidence`. No truth arbitration/resolution workflow.
+- **Witness quorum (threshold):** `witness-quorum-verify --witness pub=log --threshold M` — each witness has its own log/pinned key; distinct valid witnesses counted once; tampered/duplicate/short fail.
+- **Transparency log** (`evidweft.transparency/v1`): append-only Merkle log, signed chained checkpoints, Merkle inclusion proofs, optional witness cosignature threshold; CLI `log-append`, `log-cosign`, `log-verify`. Full-log verification only; **no light-client consistency proof**, no gossip/split-view protection; a single log key can equivocate.
+- **Python verifier** (`verifiers/evidweft_verify.py`, stdlib-only, independent Ed25519): certificate signature, evidence hashes, adapter facts/grade for trustgate/mcp-audit/generic/agent-supply/omni-guard/agent-sandbox, freshness, policy subset, graph cycles/contradictions. **Not covered:** omni-receipt, revocation, counter-evidence, witness/transparency, assumptions text. Python/Node parity on demo bundles in CI.
+- **Browser verifier harness** (`verifiers/browser/`): ES-module WebCrypto verifier + HTML page for bundle files; same core verification subset. Automated tests run the browser module under Node; **not yet tested in a real browser**.
+- **Conformance / red-team suite** (`conformance/run.mjs`): 16 mutants (tamper/overclaim/stale/revocation/counter-evidence/graph/witness/log/missing-key/etc.) all rejected; Python parity and browser-core checks; results in `conformance/RESULTS.md`; CI gate. Public suite for third parties — **no third-party run/certification yet**.
+- CI adds conformance + Python verifier; npm publication **not done** (no npm credentials in environment; `npm whoami` ENEEDAUTH; `private: true`); a manual trusted-publishing workflow is provided; Sigstore/cosign keyless workflow is provided separately (see release notes / docs for status). Tests 11 → 18 (7 advanced tests).
+
 ## 0.1.2 — 2026-12-25
 
 Docs consistency release (no code/wire change):

@@ -61,3 +61,35 @@ export async function verifyWitnessLog({ log, publicKey, expectedCertificateDige
   }
   return { ok: errors.length === 0, checks, errors, entries: log.length, head: prev };
 }
+
+// Threshold multi-witness verification (layer 1 of the continuity design):
+// each witness has its own independent log and pinned key; a certificate is
+// "witnessed" only if >= threshold distinct pinned witnesses produced a fully
+// valid log containing its digest. All supplied logs must verify and every
+// supplied distinct pinned witness counts at most once. No gossip / split-view
+// detection beyond this; witnesses may collude or withhold.
+export async function verifyWitnessQuorum({ witnesses, threshold, expectedCertificateDigest }) {
+  const errors = [];
+  const add = (code, message, index) => errors.push({ code, message, ...(index !== undefined ? { witnessIndex: index } : {}) });
+  const checks = { threshold: false, logs: false };
+  if (!Array.isArray(witnesses) || witnesses.length === 0) { add('E_WITNESS_FORMAT', 'at least one witness {publicKey, log} is required'); return { ok: false, checks, errors, witnessCount: 0, threshold, logs: [] }; }
+  if (!Number.isInteger(threshold) || threshold < 1) { add('E_WITNESS_THRESHOLD', 'threshold must be a positive integer'); return { ok: false, checks, errors, witnessCount: 0, threshold, logs: [] }; }
+  const seenKeys = new Set(); const seenIds = new Set(); const results = [];
+  let validDistinct = 0; let allLogsOk = true;
+  for (let i = 0; i < witnesses.length; i++) {
+    const w = witnesses[i];
+    if (!w || typeof w.publicKey !== 'string' || !Array.isArray(w.log)) { add('E_WITNESS_FORMAT', `witness ${i + 1} malformed`, i); allLogsOk = false; results.push({ ok: false }); continue; }
+    const r = await verifyWitnessLog({ log: w.log, publicKey: w.publicKey, expectedCertificateDigest });
+    const uniqueKey = w.publicKey;
+    const witnessIds = new Set((w.log || []).map((e) => e && e.witness ? `${e.witness.keyId}:${e.witness.id || e.witness.name || ''}` : '').filter(Boolean));
+    const uniqueId = witnessIds.size === 1 ? [...witnessIds][0] : null;
+    const duplicate = seenKeys.has(uniqueKey) || (uniqueId !== null && seenIds.has(uniqueId));
+    if (r.ok && !duplicate) { validDistinct++; seenKeys.add(uniqueKey); if (uniqueId !== null) seenIds.add(uniqueId); }
+    if (!r.ok) { allLogsOk = false; for (const e of r.errors) add(e.code, `witness ${i + 1}: ${e.message}`, i); }
+    results.push({ ok: r.ok, entries: r.entries, head: r.head, keyId: w.keyId || null, duplicate: duplicate ? true : false });
+  }
+  checks.logs = allLogsOk;
+  checks.threshold = validDistinct >= threshold;
+  if (!checks.threshold) add('E_WITNESS_THRESHOLD', `only ${validDistinct} distinct valid witness log(s); threshold is ${threshold}`);
+  return { ok: errors.length === 0 && checks.threshold && checks.logs, checks, errors, witnessCount: validDistinct, threshold, logs: results };
+}

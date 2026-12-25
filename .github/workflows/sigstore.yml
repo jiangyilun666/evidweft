@@ -1,0 +1,50 @@
+name: Sigstore sign release (manual, keyless)
+
+# Keyless Sigstore/cosign signing of the release tarball via GitHub OIDC.
+# Run manually after a release exists. Produces a .cosign.bundle asset and
+# verifies it in-workflow. This signs the tarball; it is NOT npm provenance.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to sign (e.g. v0.2.0)"
+        required: true
+        default: "v0.2.0"
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@v3.8.1
+      - name: Download release tarball + checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p sigstore
+          gh release download "$TAG" --pattern 'evidweft-*.tgz' --pattern 'SHA256SUMS' --dir sigstore
+          cd sigstore
+          sha256sum -c SHA256SUMS
+      - name: Keyless sign (OIDC) + verify
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          TGZ=$(ls sigstore/evidweft-*.tgz)
+          BUNDLE="sigstore/$(basename "$TGZ").cosign.bundle"
+          cosign sign-blob --yes --bundle "$BUNDLE" "$TGZ"
+          cosign verify-blob --bundle "$BUNDLE" \
+            --certificate-identity-regexp '^https://github\.com/jiangyilun666/evidweft/\.github/workflows/sigstore\.yml@refs/heads/main$' \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            "$TGZ"
+          echo "SIGSTORE_BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
+      - name: Upload Sigstore bundle to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" "$SIGSTORE_BUNDLE" --clobber

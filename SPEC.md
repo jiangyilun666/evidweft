@@ -1,6 +1,6 @@
 # Evidweft Specification v1 (preview)
 
-**Status:** draft / reference implementation 0.1.2 (2026-12-25, unaudited)
+**Status:** draft / reference implementation 0.2.0 (2026-12-25, unaudited)
 **Name:** Evidweft — evidence + weft (the cross-thread that binds a fabric).
 **Purpose:** a **Trust & Evidence Fabric** for AI agents: compose existing evidence
 artifacts into a signed, content-addressed **assurance certificate** (v0.1.x uses a flat evidence set; a claim/counter-evidence DAG is roadmap) with explicit
@@ -161,7 +161,6 @@ deterministic and throw on invalid evidence. Shipped:
   those remain `mcp-tool-poisoning-audit`'s independent verifier's job.
 - **generic**: any bytes; E1 hash-bound only; no semantic verification.
 
-Future adapters (not implemented in 0.1.x): omni-receipt, agent-supply, omni-guard,
 agent-sandbox, omni-model-sign, agent-contract. Adding one requires a conformance
 vector and explicit unknowns.
 
@@ -257,3 +256,47 @@ registry; no legal determination.
   transparency log; a malicious witness can sign false checkpoints.
 - Adapters are read-only transforms; they do not enforce policy, block actions,
   or write to the underlying systems.
+
+## 15. v0.2.0 additions
+
+### 15.1 Adapter E2/E3 matrix
+
+| Adapter | E2 (re-verified invariants) | E3 (pinned signature) | Explicitly NOT verified |
+|---|---|---|---|
+| trustgate | policyDigest, receipt chain, fingerprints, counts | TrustGate Ed25519 (`--trust-key trustgate`) | decision replay / guard re-evaluation |
+| mcp-audit | structure, verdict↔findings, quarantine, confidence | not supported | raw artifact hashes, audit attestation signature |
+| generic | none (hash-bound only, E1) | not supported | semantics |
+| agent-supply | digest, verdict/labels/summary consistency | Ed25519 over `agent-supply-v1:attestation:<digest>` (`--trust-key agent-supply`) | AST audit re-run |
+| omni-receipt | evidenceId, supply digest, guard audit chain/root, anchor linkage, receipt auditAnchor/digest, witness structural agreement | **only** embedded agent-supply Ed25519 (`--trust-key omni-receipt`) | ES256 receipt/approval/anchor/witness signatures, RFC 3161 timestamp, guard honesty, witness threshold |
+| omni-guard | report contentDigest (volatile fields excluded), schema/summary | not supported | unsigned report; guard audit anchor/receipts |
+| agent-sandbox | v5 predicate/top-level consistency, code/policy hash linkage, degraded flag | not supported | kernel isolation; unsigned evidence |
+
+### 15.2 Revocation (`evidweft.revocations/v1`)
+
+Signed Ed25519 list `{format, version, issuer, issuedAt, nextUpdateAt?, entries:[{certificateDigest, reason, revokedAt, subject?}], signature}`.
+`verify --revocations <file> --revocation-key <pub>` authenticates the list and rejects `E_REVOKED` if the certificate digest is listed. The list is a deployment input: no online lookup, no gossip, no freshness oracle; a stale/suppressed list is a real risk; revocation is not retroactive proof.
+
+### 15.3 Claim relations and counter-evidence
+
+- `relations`: optional array `{from, to, type}` between claim ids; types `supports`, `contradicts`, `derived-from`, `supersedes`; cycle, duplicate, self-edge and unknown-reference rejection (`E_GRAPH_*`); `contradicts` edges are surfaced as unresolved contradictions (`effective.disputed`), policy `requireNoContradictions`.
+- `evidweft.counterevidence/v1`: signed rebuttal by a submitter, binding `certificateDigest`, `claimId`, `statement`, optional `evidenceDigests`, `submittedBy`, `submittedAt`, `status:"open"`; verified with `--counter-evidence <file> --counter-key <pub>`. Open counter-evidence causes verification failure (`E_COUNTEREVIDENCE_OPEN`) and policy `requireNoCounterEvidence`; tampering/wrong key/wrong binding rejected. **No adjudication/resolution workflow**; the protocol records a dispute, it does not decide truth.
+
+### 15.4 Independent witnesses (layer 1) and transparency log (layer 2)
+
+- `witness-quorum-verify --witness <pub>=<log> ... --threshold M`: each witness has its own signed checkpoint log and pinned key; every supplied log must verify; distinct valid witnesses counted once; M-of-N threshold. Collusion/split-view not prevented; witnesses are independent only by operational key separation.
+- `evidweft.transparency/v1`: append-only Merkle log `entries` (certificate digests) + signed chained checkpoints (`prevCheckpointHash`, treeSize, rootHash), optional witness cosignatures on the latest checkpoint. `log-verify` re-computes Merkle roots for every checkpoint (append-only prefix), verifies log signatures and checkpoint chain, inclusion of `--certificate`, and threshold distinct pinned witness cosignatures. CLI `log-append`, `log-cosign`, `log-verify`. **No light-client consistency proof**; no gossip/split-view protection; a single log key can equivocate.
+
+### 15.5 Verifiers
+
+- **Python** `verifiers/evidweft_verify.py` (stdlib only; independent Ed25519): certificate signature, evidence digest/size, adapter facts+grade re-derivation for trustgate/mcp-audit/generic/agent-supply/omni-guard/agent-sandbox, claim facts+assurance comparison, freshness, policy subset, graph cycles/contradictions. Not covered: omni-receipt, revocation, counter-evidence, witness/transparency, assumptions/unknowns text. Unsupported adapter fails closed. CLI: `--bundle --public-key --trust-key adapter=pub --policy --now --json`.
+- **Browser** `verifiers/browser/`: WebCrypto ES module + HTML (serve over HTTP); same verification subset as core (`verifyCertificate`). Automated tests exercise the module under Node; **real-browser** behavior is not yet automated.
+- Both are second implementations of the core, not an independent audit.
+
+### 15.6 Conformance / red-team
+
+`node conformance/run.mjs [--write]` runs 16 generated mutants against the committed bundles (signature/claims/overclaim/evidence/missing key/stale/policy/revocation/counter-evidence/graph/witness/log), Python parity, and browser-core module; `conformance/RESULTS.md` records results (16/16 mutants rejected at 0.2.0). Public suite for third-party implementations; **no third-party run/certification yet**.
+
+### 15.7 npm / Sigstore status
+
+- **npm publication not performed at 0.2.0**: no npm credentials (`npm whoami` ENEEDAUTH); `private: true`. `.github/workflows/publish-npm.yml` is a manual trusted-publishing workflow that requires npm trusted-publisher setup (and `private` removed by the workflow only when intentionally run with credentials); no npm provenance exists until a real publish.
+- **Sigstore**: `.github/workflows/sigstore.yml` is a manual keyless (OIDC) cosign workflow for release tarballs; see workflow run/release assets for status. Release manifest signing remains a maintainer-held Ed25519 key outside the repo; no HSM/KMS.

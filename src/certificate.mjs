@@ -4,6 +4,9 @@ import { canonical } from './canonical.mjs';
 import { sha256Hex, ed25519Sign, ed25519Verify, keyIdFor } from './crypto.mjs';
 import { getAdapter } from './adapters/index.mjs';
 import { atLeast, minEvidence, INDEPENDENCE_LEVELS } from './assurance.mjs';
+import { resolveRelations, validateClaimGraph } from './graph.mjs';
+import { verifyRevocationList, findRevocation } from './revocation.mjs';
+import { verifyCounterEvidence } from './counterevidence.mjs';
 
 export const CERT_FORMAT = 'evidweft.certificate/v1';
 export const CERT_VERSION = 1;
@@ -34,6 +37,8 @@ export function validatePolicyShape(policy) {
   if (policy.requireIndependence !== undefined && (!Array.isArray(policy.requireIndependence) || policy.requireIndependence.some((x) => !INDEPENDENCE_LEVELS.includes(x)))) throw new Error('policy.requireIndependence has invalid levels');
   if (policy.maxAgeSeconds !== undefined && (!Number.isFinite(policy.maxAgeSeconds) || policy.maxAgeSeconds < 0)) throw new Error('policy.maxAgeSeconds must be a non-negative number');
   if (policy.requireFresh !== undefined && typeof policy.requireFresh !== 'boolean') throw new Error('policy.requireFresh must be boolean');
+  if (policy.requireNoContradictions !== undefined && typeof policy.requireNoContradictions !== 'boolean') throw new Error('policy.requireNoContradictions must be boolean');
+  if (policy.requireNoCounterEvidence !== undefined && typeof policy.requireNoCounterEvidence !== 'boolean') throw new Error('policy.requireNoCounterEvidence must be boolean');
   return true;
 }
 
@@ -62,6 +67,8 @@ export function evaluatePolicy(policy, certificate, effective) {
   if (policy.requireEvidence && !atLeast(effective.evidence, policy.requireEvidence)) add('E_POLICY_EVIDENCE', `effective evidence ${effective.evidence} is below required ${policy.requireEvidence}`);
   if (policy.requireIndependence && !policy.requireIndependence.includes(effective.independence)) add('E_POLICY_INDEPENDENCE', `independence ${effective.independence} not in required set ${policy.requireIndependence.join(',')}`);
   if (policy.maxAgeSeconds !== undefined && effective.ageSeconds > policy.maxAgeSeconds) add('E_POLICY_AGE', `certificate age ${Math.floor(effective.ageSeconds)}s exceeds max ${policy.maxAgeSeconds}s`);
+  if (policy.requireNoContradictions === true && (effective.contradictions || []).length > 0) add('E_POLICY_CONTRADICTION', `graph has ${effective.contradictions.length} unresolved contradicts relation(s)`);
+  if (policy.requireNoCounterEvidence === true && (effective.openCounterEvidence || 0) > 0) add('E_POLICY_COUNTEREVIDENCE', `${effective.openCounterEvidence} open counter-evidence statement(s)`);
   const props = new Set(certificate.claims.map((c) => c.property));
   for (const req of policy.requireClaims || []) if (!props.has(req)) add('E_POLICY_CLAIM', `required claim missing: ${req}`);
   for (const [prop, expected] of Object.entries(policy.requireFacts || {})) {
@@ -81,7 +88,7 @@ export function evaluatePolicy(policy, certificate, effective) {
 export async function issueCertificate({
   subject, evidence, key, issuerName = 'evidweft-demo', now, validForSeconds = DEFAULT_TTL_SECONDS,
   assumes = {}, independence = { level: 'same-operator', basis: 'issuer and evidence operator are the same individual' },
-  policy, trustKeys = {},
+  policy, trustKeys = {}, relations = [],
 }) {
   if (!isObj(subject) || typeof subject.type !== 'string' || typeof subject.id !== 'string' || !subject.type || !subject.id) throw new Error('subject must be {type, id}');
   if (!Array.isArray(evidence) || evidence.length === 0) throw new Error('at least one evidence artifact is required');
@@ -104,6 +111,9 @@ export async function issueCertificate({
     claims.push(...analyzed.claims);
     analyses.push(analyzed);
   }
+  const resolvedRelations = resolveRelations(claims, relations);
+  const graph = validateClaimGraph(claims, resolvedRelations);
+  if (!graph.ok) throw new Error(`invalid claim graph: ${graph.errors.map((e) => e.message).join('; ')}`);
   const claimedEvidence = minEvidence(claims.map((c) => c.assurance));
   const assumptions = { ...(assumes || {}) };
   const certificate = {
@@ -122,6 +132,7 @@ export async function issueCertificate({
       coverage: { claims: claims.length, evidenceArtifacts: evidenceEntries.length, unknowns: claims.reduce((n, c) => n + (c.unknowns || []).length, 0) },
     },
     assumes: assumptions,
+    ...(resolvedRelations.length ? { relations: resolvedRelations } : {}),
     ...(policy ? { policy: { name: policy.name, digest: await policyDigest(policy) } } : {}),
     limitations: [
       'Evidence signatures/invariants are re-verified by adapters; semantic truth of the underlying claim is not proven by Evidweft.',
@@ -143,11 +154,11 @@ export async function issueCertificate({
 }
 
 export async function verifyCertificate({
-  certificate, evidenceBytesByDigest, publicKey, trustKeys = {}, policy, now, assumesCurrent,
+  certificate, evidenceBytesByDigest, publicKey, trustKeys = {}, policy, now, assumesCurrent, revocations, revocationPublicKey, counterEvidence = [],
 }) {
   const errors = [];
   const add = (code, message) => errors.push({ code, message });
-  const checks = { format: false, signature: false, evidence: false, claims: false, assurance: false, freshness: null, assumptions: null, policy: null };
+  const checks = { format: false, signature: false, evidence: false, claims: false, assurance: false, graph: null, freshness: null, assumptions: null, policy: null, revocations: null, counterEvidence: null };
   let certDigest = null;
   let effective = null;
   if (!isObj(certificate)) { add('E_FORMAT', 'certificate must be a JSON object'); return { ok: false, checks, errors, effective, policyResult: null, certificateDigest: null }; }
@@ -210,6 +221,14 @@ export async function verifyCertificate({
   checks.evidence = evidenceOk;
   checks.claims = claimsOk && evidenceOk;
 
+  // claim graph (relations are optional; missing = empty graph)
+  let graph = { ok: true, errors: [], contradictions: [], cycles: [], edges: 0, nodes: [] };
+  if (Array.isArray(claimedClaims)) {
+    try { graph = validateClaimGraph(claimedClaims, certificate.relations === undefined ? [] : certificate.relations); } catch (e) { graph = { ok: false, errors: [{ code: 'E_GRAPH_FORMAT', message: e.message }], contradictions: [], cycles: [] }; }
+    for (const e of graph.errors) add(e.code, e.message);
+  }
+  checks.graph = graph.ok;
+
   // assurance: claimant may not overstate recomputed evidence; effective = recomputed min.
   let computedEvidence = 'E0';
   if (grades.length) computedEvidence = minEvidence(grades);
@@ -254,7 +273,32 @@ export async function verifyCertificate({
   }
   checks.freshness = freshness;
   checks.assumptions = assumptionsStatus;
-  effective = { evidence: computedEvidence, freshness, independence, ageSeconds, driftedAssumptions: drifted, assumptionsChecked: assumptionsStatus === 'checked' };
+  // revocation list (optional; must be authenticated with a pinned key)
+  let revocation = { checked: false, revoked: false, list: null };
+  if (revocations !== undefined && revocations !== null) {
+    const rv = await verifyRevocationList({ list: revocations, publicKey: revocationPublicKey });
+    if (!rv.ok) {
+      for (const e of rv.errors) add(e.code, e.message);
+      checks.revocations = 'invalid';
+    } else {
+      revocation.checked = true;
+      const hit = findRevocation(revocations, certDigest);
+      if (hit) { revocation.revoked = true; add('E_REVOKED', `certificate revoked: ${hit.reason} (${hit.revokedAt})`); checks.revocations = 'revoked'; }
+      else checks.revocations = 'not-revoked';
+    }
+  }
+
+  // counter-evidence statements (signed rebuttals, verified with pinned key(s))
+  const counterResults = [];
+  for (const item of counterEvidence || []) {
+    const cr = await verifyCounterEvidence({ rebuttal: item.rebuttal, certificate, certificateDigest: certDigest, publicKey: item.publicKey });
+    counterResults.push({ claimId: cr.claimId || null, submittedBy: cr.submittedBy || null, submittedAt: cr.submittedAt || null, status: cr.status || 'open', ok: cr.ok, errors: cr.errors });
+    for (const e of cr.errors) add(e.code, e.message);
+    if (cr.ok) add('E_COUNTEREVIDENCE_OPEN', `open counter-evidence against claim ${cr.claimId} from ${cr.submittedBy && cr.submittedBy.id ? cr.submittedBy.id : 'unknown'}`);
+  }
+  checks.counterEvidence = counterEvidence && counterEvidence.length ? counterResults : null;
+  const openCounter = counterResults.filter((r) => r.ok && r.status === 'open').length;
+  effective = { evidence: computedEvidence, freshness, independence, ageSeconds, driftedAssumptions: drifted, assumptionsChecked: assumptionsStatus === 'checked', contradictions: graph.contradictions || [], openCounterEvidence: openCounter, revoked: revocation.revoked, graphValid: graph.ok, disputed: (graph.contradictions || []).length > 0 || openCounter > 0 };
 
   // policy
   let policyResult = null;
@@ -269,5 +313,5 @@ export async function verifyCertificate({
   }
 
   const ok = errors.length === 0;
-  return { ok, checks, errors, effective, policyResult, certificateDigest: certDigest };
+  return { ok, checks, errors, effective, policyResult, certificateDigest: certDigest, graph, counterEvidence: counterResults };
 }

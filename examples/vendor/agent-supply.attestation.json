@@ -1,0 +1,39 @@
+{
+  "attestationDigest": "c7a768cb029d690bc855c2e536795c861ee108a5d71b2bc62097b1c9609d4d81",
+  "attestationVersion": 1,
+  "findings": [
+    {
+      "code": "ast-audit-clean",
+      "field": "",
+      "message": "AST policy matched declared permissions across 1 source file(s)",
+      "severity": "info"
+    }
+  ],
+  "issuedAt": "2026-12-17T00:00:00.000Z",
+  "kind": "agent-supply.skill-audit",
+  "signature": {
+    "alg": "Ed25519",
+    "keyId": "sha256:ff0c9cb09c1c903549ced3b3eca7263ae3cca1920249ae719ce4630838681260",
+    "value": "_87uffrzFeSEcZ3LUFDrpzeJSmHWzJOQ0t5sr3cqQ_1AfiWjFE2GtrGB40BFkWisRlx_IVp9SGX511Xf5ub9Aw"
+  },
+  "skill": {
+    "files": [
+      {
+        "path": "config_reader.py",
+        "sha256": "069874a7f2c046fbb5f7ea06988e11c34fe39ffb5373c62104512fed066edd7a"
+      },
+      {
+        "path": "manifest.json",
+        "sha256": "dbdeae3bacb02f167b94843f93f80fba5f49d5cb3d8d97db69c37e5a972d69cc"
+      }
+    ],
+    "name": "safe-config-reader",
+    "version": "1.0.0"
+  },
+  "summary": {
+    "errors": 0,
+    "info": 1,
+    "warnings": 0
+  },
+  "verdict": "pass"
+}

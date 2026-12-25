@@ -29,6 +29,20 @@ jobs:
         run: node --test
       - name: Demo verification (pass/fail/stale/drift/witness)
         run: node scripts/demo.mjs
+      - name: Conformance + red-team + Python parity
+        run: node conformance/run.mjs
+      - name: Python verifier (demo bundles)
+        run: |
+          python verifiers/evidweft_verify.py --bundle examples/bundles/pass \
+            --public-key examples/keys/demo-issuer.pub.json \
+            --trust-key trustgate=examples/vendor/trustgate/issuer.pub.json \
+            --policy examples/policy-require.json --now 2026-12-25T12:05:00Z
+          if python verifiers/evidweft_verify.py --bundle examples/bundles/fail \
+            --public-key examples/keys/demo-issuer.pub.json \
+            --trust-key trustgate=examples/vendor/trustgate/issuer.pub.json \
+            --policy examples/policy-require.json --now 2026-12-25T12:05:00Z; then
+            echo "fail bundle unexpectedly passed policy"; exit 1
+          fi
       - name: Verify committed bundles explicitly
         run: |
           node bin/evidweft.mjs verify --bundle examples/bundles/pass \

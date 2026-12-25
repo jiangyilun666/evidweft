@@ -1,0 +1,84 @@
+{
+  "schema": "agent-sandbox.attestation/v5",
+  "timestamp": "2026-12-25T13:05:14.232918Z",
+  "predicateType": "SandboxAttestationPredicate",
+  "code_sha256": "b51ed4a2b73c42a75973ab16526baa9e818479fef82227866cdfba802ac9050e",
+  "policy_sha256": "aadc3aef16e7ce0781b6d66758f6e41109a0c97ebf62496d650014bae223174f",
+  "checks_passed": true,
+  "violations": [],
+  "code": {
+    "path": "examples\\safe_script.py",
+    "sha256": "b51ed4a2b73c42a75973ab16526baa9e818479fef82227866cdfba802ac9050e",
+    "size": 282,
+    "lines": 9
+  },
+  "policy": {
+    "sha256": "aadc3aef16e7ce0781b6d66758f6e41109a0c97ebf62496d650014bae223174f",
+    "summary": {
+      "allowed_read_paths": [
+        "/workspace",
+        "/tmp"
+      ],
+      "allowed_write_paths": [
+        "/workspace",
+        "/tmp"
+      ],
+      "allowed_os_open_paths": [],
+      "allow_network": false,
+      "allow_shell": false,
+      "allow_degraded": true,
+      "allowed_imports": [],
+      "memory_limit_mb": 256,
+      "cpu_time_seconds": 5,
+      "max_file_descriptors": 64,
+      "timeout_seconds": 10,
+      "max_output_bytes": 262144,
+      "initial_file_count": 0
+    }
+  },
+  "static": {
+    "passed": true,
+    "astViolations": [],
+    "bytecodeViolations": []
+  },
+  "execution": {
+    "success": true,
+    "exitCode": 0,
+    "backend": "logical-vfs-fallback",
+    "degraded": true,
+    "policyViolations": [],
+    "auditEvents": [
+      "exec"
+    ],
+    "credentialsMasked": 0,
+    "stdoutSha256": "020db0b86a8b273a3bbaf912951aa8ef9232c8593fad7d64959c07049403b32c",
+    "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "stdoutBytes": 70,
+    "stderrBytes": 0,
+    "warnings": [
+      "Linux namespace mitigation is unavailable on Windows; V5 logical sandbox only. This is not a kernel isolation boundary and requires explicit allow_degraded authorization."
+    ]
+  },
+  "hostSyscallDenylist": [
+    "openat",
+    "openat2"
+  ],
+  "verdict": "allow",
+  "predicate": {
+    "type": "SandboxAttestationPredicate",
+    "version": "v5",
+    "verdict": "allow",
+    "codeSha256": "b51ed4a2b73c42a75973ab16526baa9e818479fef82227866cdfba802ac9050e",
+    "policyHash": "aadc3aef16e7ce0781b6d66758f6e41109a0c97ebf62496d650014bae223174f",
+    "timestamp": "2026-12-25T13:05:14.232918Z",
+    "staticChecksPassed": true,
+    "degraded": true,
+    "violations": [],
+    "auditEventCount": 1
+  },
+  "limitations": [
+    "logical sandbox only; not a kernel isolation boundary",
+    "native-extension memory corruption and host-kernel bugs are out of scope",
+    "host syscall denylist is attestation metadata, not enforced by CPython"
+  ]
+}

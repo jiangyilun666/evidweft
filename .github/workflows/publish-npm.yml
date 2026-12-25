@@ -1,0 +1,42 @@
+name: Publish npm (manual; trusted publishing + provenance)
+
+# NOT RUN automatically. Requires npm trusted-publisher configuration for
+# package `evidweft` on npmjs.com pointing at this repository + workflow, and a
+# trusted environment. Without npm credentials/trusted publisher this workflow
+# cannot publish. It removes `private` only in the CI checkout; the repo keeps
+# `"private": true`. No npm publication has been performed by the maintainer
+# session (npm whoami -> ENEEDAUTH).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type 'publish' to publish this commit to npm (requires trusted publisher setup)"
+        required: true
+        default: "no"
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    if: ${{ inputs.confirm == 'publish' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Install npm with trusted publishing support
+        run: npm install -g npm@11
+      - name: Test before publish
+        run: |
+          node --test
+          node scripts/demo.mjs
+          node conformance/run.mjs
+      - name: Publish with provenance (OIDC)
+        run: |
+          npm pkg delete private
+          npm publish --provenance --access public --registry https://registry.npmjs.org

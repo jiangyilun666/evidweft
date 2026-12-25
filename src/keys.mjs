@@ -28,6 +28,11 @@ export function loadPrivateKey(file) {
 
 export function loadPublicKey(file) {
   const data = JSON.parse(readFileSync(resolve(file), 'utf8'));
-  if (!data || data.alg !== 'Ed25519' || typeof data.publicKey !== 'string') throw new Error('public key file must be {alg:"Ed25519", publicKey}');
-  return { publicKey: data.publicKey, keyId: data.keyId || null };
+  // Accepted shapes: evidweft/trustgate {alg:'Ed25519', publicKey}, agent-supply
+  // {algorithm:'ed25519', public_key, key_id}, or a raw {publicKey} pin.
+  let publicKey; let keyId = null;
+  if (data && typeof data.publicKey === 'string' && (data.alg === 'Ed25519' || data.alg === undefined)) { publicKey = data.publicKey; keyId = data.keyId || null; }
+  else if (data && typeof data.public_key === 'string' && String(data.algorithm || '').toLowerCase() === 'ed25519') { publicKey = data.public_key; keyId = data.key_id || null; }
+  else throw new Error('public key file must be {alg:"Ed25519", publicKey} or agent-supply {algorithm:"ed25519", public_key}');
+  return { publicKey, keyId };
 }

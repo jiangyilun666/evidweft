@@ -20,3 +20,16 @@ These vendored artifacts are not re-signed by Evidweft. The TrustGate adapter
 re-verifies TrustGate's chain/fingerprints and (with `--trust-key`) the demo
 signature; the MCP audit adapter verifies only its documented structural
 invariants and treats raw artifacts/attestation as an explicit unknown.
+
+## v0.2.0 vendor additions
+
+| File | Source | Notes |
+|---|---|---|
+| `agent-supply.attestation.json` | `agent-supply` commit `cf10890`; `agent-supply attest examples/safe-skill --issued-at 2026-12-17T00:00:00Z --signing-key …` | `verdict: pass`; Ed25519 signed with a demo key generated for this fixture (private key kept outside the repo). |
+| `agent-supply.pub.json` | generated for the fixture | agent-supply public-key format; test only. |
+| `agent-sandbox.attestation.json` | `agent-sandbox` commit `b5bdbf4`; `python -m agent_sandbox attest examples/safe_script.py --allow-degraded` | `degraded: true`; **unsigned** evidence. |
+| `omni-receipt.evidence-pack.json` | `omni-receipt` vectors `vectors/evidence-v2/evidence-pack.json` (commit `c986cb1`) | v2 fixture; test-only keys; supply/guard/witnesses/timestamp from the fixture. |
+| `omni-receipt-supply.pub.json` | `omni-receipt` vectors `keys/test-supply-signing.pub` | test-only supply Ed25519 key; used for E3 on the embedded supply signature — **not** an ES256 key. |
+| `omni-guard.verification-report.json` | `omni-guard` root file (commit `4c16968`) | bounded verification report; unsigned; contentDigest checked. |
+
+All are synthetic/test fixtures; none is production evidence. Agent-supply/sandbox fixtures were generated from the local sibling checkouts at the commits above.

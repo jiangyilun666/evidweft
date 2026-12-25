@@ -5,7 +5,7 @@ gates, receipts and model/tool identity into a signed, content-addressed
 **assurance certificate** with explicit scope, assumptions, unknowns, freshness,
 delegation, continuity and disclosure primitives.
 
-> **Preview 0.1.2 — unaudited. Evidence is not truth.** Evidweft proves *who
+> **Preview 0.2.0 — unaudited. Evidence is not truth.** Evidweft proves *who
 > asserted what, over which exact bytes, with which recomputable claims, under
 > which assumptions and policy*. It does not prove a model's intent, replace a
 > runtime gate, or make a legal/compliance determination. Read
@@ -51,6 +51,14 @@ Three questions a certificate must keep separate:
 3. **Assurance & scope** — at what level, for which actions, with which
    assumptions, until when, and what remains unknown?
 
+## What is new in 0.2.0 (feature release)
+
+- **4 more adapters**: `agent-supply` (E2 digest/consistency; **E3** Ed25519 with `--trust-key agent-supply=...`), `omni-receipt` (E2 evidenceId/guard chain/anchor/witness structure; **E3 only** embedded agent-supply Ed25519; ES256 receipt/approval/anchor/witness/timestamp **not** verified), `omni-guard` (E2 report contentDigest; **E3 not supported**), `agent-sandbox` (E2 predicate/hash linkage; **E3 not supported**). Fixtures in `examples/vendor/`, provenance in `PROVENANCE.md`.
+- **Revocation list** (`--revocations` + pinned `--revocation-key`), **claim relations/DAG** (`--relation from|to|type`; `supports/contradicts/derived-from/supersedes`; `requireNoContradictions`), **signed counter-evidence** (`rebut`; `--counter-evidence` + `--counter-key`; open rebuttal fails; `requireNoCounterEvidence`).
+- **Witness quorum** (`witness-quorum-verify ... --threshold M`) and **Merkle transparency log** (`log-append`, `log-cosign`, `log-verify`; signed chained checkpoints + inclusion proofs + witness cosignature threshold).
+- **Python verifier** (`verifiers/evidweft_verify.py`, stdlib-only) and **browser verifier harness** (`verifiers/browser/`); **conformance/red-team** (`conformance/run.mjs`, 16 mutants; RESULTS.md).
+- **Limits unchanged in spirit**: preview/unaudited; evidence ≠ truth; E2/E3 prove artifact invariants/signatures, not truth; no revocation freshness oracle/gossip; no light-client consistency proof; witness/log can collude/equivocate; counter-evidence has no adjudication; Python/browser subsets differ; no npm/Sigstore yet at 0.2.0 build time (see release/workflow docs).
+
 ## What is implemented in 0.1.x
 
 | Piece | Status |
@@ -66,8 +74,12 @@ Three questions a certificate must keep separate:
 | Selective disclosure (salted commitment/reveal) | ✅ primitive; **not** ZK, not encryption, not yet embedded in certificates |
 | Human report (`report.md`) with assumptions/unknowns/limits/right-of-reply | ✅ |
 | CLI: keygen, issue, verify, witness, witness-verify, delegation-verify, commit, reveal | ✅ |
-| Tests (`node --test`) | 11 tests (tamper, stale, drift, wrong key, wrong root, witness tamper, hardening, etc.) |
+| Tests (`node --test`) | **18 tests** (11 core + 7 advanced: new adapters, graph, revocation, counter-evidence, witness quorum, transparency, CLI) |
 | Package / GitHub Release | source + signed release assets (see Releases) |
+| Python verifier (`verifiers/`) | ✅ subset (see SPEC §15.5) |
+| Browser verifier harness (`verifiers/browser/`) | ✅ ES module + HTML; automated under Node |
+| Conformance/red-team (`conformance/`) | ✅ 16/16 mutants rejected; no third-party run |
+| Revocation / claim DAG / counter-evidence / witness quorum / transparency log | ✅ see 0.2.0 above |
 
 **Not implemented / explicitly not claimed:** Python or packaged browser verifier
 (core modules are WebCrypto/`Uint8Array` and Node-only CLI; browser bundling is
@@ -84,7 +96,7 @@ Requires **Node ≥ 22.18** (WebCrypto Ed25519). No runtime dependencies.
 ```bash
 git clone https://github.com/jiangyilun666/evidweft.git
 cd evidweft
-node --test                     # 11 tests
+node --test                     # 18 tests
 node scripts/demo.mjs           # verify committed pass/fail bundles + witness
 ```
 
@@ -173,10 +185,18 @@ evidweft verify --bundle <dir> --public-key <issuer.pub.json>
 evidweft witness --certificate <c> --key <witness.key.json> --log <file> [--name] [--now]
 evidweft witness-verify --log <file> --public-key <witness.pub.json> [--certificate <c>] [--json]
 evidweft delegation-verify --chain <chain.json> --root-public-key <root.pub.json> [--now <ISO>] [--json]
+evidweft witness-quorum-verify --witness <pub.json>=<log.jsonl> [--witness ...] --threshold <N> [--certificate <c>] [--json]
+evidweft revoke --certificate <c> --key <revoker.key.json> --reason <text> --out <revocations.json> [--base <list>] [--now <ISO>]
+evidweft rebut --certificate <c> --claim <selector> --statement <text> --key <rebutter.key.json> --out <file> [--submitter-id <id>] [--now <ISO>]
+evidweft log-append --log <log.json> --certificate <c> --key <log.key.json> [--name] [--now <ISO>]
+evidweft log-cosign --log <log.json> --key <witness.key.json> [--name] [--now <ISO>]
+evidweft log-verify --log <log.json> --log-key <log.pub.json> [--witness-key <pub>]... [--threshold <N>] [--certificate <c>] [--json]
 evidweft commit --value <text> [--salt <hex>] [--json]
 evidweft reveal --value <text> --salt <hex> --commitment <hex> [--json]
 evidweft version | help
 ```
+
+`verify` also accepts `--revocations <file> --revocation-key <pub>` and `--counter-evidence <file> --counter-key <pub>`; `issue` accepts repeatable `--relation '<fromSelector>|<toSelector>|<type>'` (selectors like `trustgate:runtime.decision_trace` or a full claim id).
 
 `--subject` is `<type>:<id>` (e.g. `agent:demo-agent`, `tool:notes-mcp`,
 `action:…`). `--evidence` format is `<adapter>=<path>`; repeatable. For
@@ -206,6 +226,10 @@ Per adapter in 0.1.x:
   re-verified** (explicit unknown; use `verify_evidence.py` from
   `mcp-tool-poisoning-audit`).
 - **generic**: E1 only; no semantic check.
+- **agent-supply**: E2 = attestation digest + verdict/findings/summary consistency; **E3** = Ed25519 signature over `agent-supply-v1:attestation:<digest>` with pinned key. Does not re-run the AST audit.
+- **omni-receipt**: E2 = evidenceId + supply digest + guard audit hash chain/root + anchor + receipt auditAnchor + witness structural agreement; **E3 only** = embedded agent-supply Ed25519 signature. **ES256** receipt/approval/guard-anchor/witness signatures and RFC 3161 timestamp are **not** verified (use omni-receipt's verifier).
+- **omni-guard**: E2 = report contentDigest (excluding volatile fields) + schema/summary; **E3 not supported** (unsigned report; audit anchor not verified).
+- **agent-sandbox**: E2 = v5 predicate/top-level consistency + code/policy hash linkage; **E3 not supported** (unsigned evidence; `degraded` flagged).
 
 `independence` (`same-operator`, `separate-key`, `separate-org`, `multi-party`,
 `unknown`) is **declared** with a basis; v1 cannot prove org separation.
@@ -251,13 +275,13 @@ src/delegation.mjs       signed attenuated delegation chain
 src/disclosure.mjs       salted commitment/reveal
 src/keys.mjs             demo key file helpers
 examples/                vendored evidence, demo keys, bundles, policy
-test/evidweft.test.mjs   11 tests
+test/evidweft.test.mjs + test/advanced.test.mjs   18 tests
 SPEC.md / THREAT-MODEL.md / NAMING.md / SECURITY.md / CHANGELOG.md
 ```
 
 ## Verification status & honest limits
 
-- `node --test`: **11 pass**; `node scripts/demo.mjs`: pass/fail/stale/drift/
+- `node --test`: **18 pass**; `node scripts/demo.mjs`: pass/fail/stale/drift/
   witness checks; CI runs both.
 - This is a **preview, not audited**; no SLA, no certification.
 - The demo evidence is synthetic/curated: TrustGate demo evidence is the
@@ -274,9 +298,9 @@ SPEC.md / THREAT-MODEL.md / NAMING.md / SECURITY.md / CHANGELOG.md
   Evidence bundles and reports can contain raw arguments — review before sharing.
 - TrustGate decision replay and MCP audit attestation/raw-artifact checks are
   **not** re-executed by Evidweft; those components remain authoritative.
-- No npm publication / npm provenance; future npm name would be `evidweft` (npm
-  404 at check) or a maintainer-owned scope, subject to credentials. The empty
-  registry entry is not reserved. See [NAMING.md](NAMING.md).
+- **npm publication is not done**: `npm whoami` returns ENEEDAUTH in this environment; no token/scope credentials were available. `private: true`; a manual trusted-publishing workflow is in `.github/workflows/publish-npm.yml` (requires npm trusted-publisher configuration + credentials). The empty `evidweft` registry entry is not reserved; see [NAMING.md](NAMING.md). **Sigstore keyless signing** is provided as a separate workflow `.github/workflows/sigstore.yml`; check its run/release assets for the actual status — no npm provenance exists without an npm publish.
+- **Python verifier** covers trustgate/mcp-audit/generic/agent-supply/omni-guard/agent-sandbox + policy subset + graph; it does **not** cover omni-receipt, revocation, counter-evidence, witness/transparency or assumption text. **Browser harness** is tested via its module under Node, not in a real browser. **Conformance/red-team** is this repo's own suite (16 mutants); no third party has run/certified it.
+- **Transparency log** is full-log verification (Merkle inclusion + signed chained checkpoints + witness cosignature threshold); **no light-client consistency proof** and no gossip/split-view protection. A single log key can equivocate; witness cosigners can collude or withhold. **Counter-evidence** is a signed rebuttal protocol; there is no adjudication/resolution workflow, and open rebuttals fail verification. **Claim relations** are a DAG over claims only; the evidence set remains flat.
 - No Python or packaged browser verifier; core modules are WebCrypto-based and
   Node test coverage only. See [SPEC.md §14](SPEC.md#14-honest-limits-must-be-read).
 - **Not** a claim of "唯一/最强"; it is a small reference implementation of the

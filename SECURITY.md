@@ -1,6 +1,6 @@
 # Security policy — Evidweft
 
-**Status:** preview 0.1.2, **not audited**. Do not deploy as a production trust
+**Status:** preview 0.2.0, **not audited**. Do not deploy as a production trust
 boundary without independent review and appropriate key management.
 
 ## Reporting
@@ -28,6 +28,13 @@ preview; no response SLA is claimed.
 - Out of scope: vulnerabilities in third-party adapters or bundles, social
   engineering, physical access, Node/OS/WebCrypto implementation flaws, and
   legal/compliance adequacy.
+
+## New in 0.2.0 (security-relevant)
+
+- Revocation lists are signed but require a pinned key; no freshness oracle/gossip.
+- Witness quorum / transparency log are local/self-hosted; collusion and equivocation are not prevented.
+- Counter-evidence is signed but not adjudicated; open rebuttals fail verification.
+- Python/browser verifiers cover a documented subset; see README/SPEC.
 
 ## Data handling
 

@@ -72,3 +72,16 @@ omni-guard adapters, identity proofing, and settlement integration.
   short TTLs are not a substitute for re-attestation.
 - For high-severity conclusions, require human review and preserve counter-evidence
   and the right of reply.
+
+## 6. v0.2.0 additions (delta)
+
+| # | Threat | Mitigation | Residual |
+|---|---|---|---|
+| T18 | Revoked certificate still accepted | signed revocation list + pinned `--revocation-key`; `E_REVOKED` | stale/suppressed list; no online/gossip/freshness oracle; list signer compromise |
+| T19 | Disputed claim passed off as settled | `contradicts` relation + signed open rebuttal → `disputed`, verification failure; policy flags | no adjudication/resolution; a rebuttal is merely a signed claim, may be false |
+| T20 | Witness quorum collusion / duplicate counting | distinct pinned witness keys, every supplied log must verify, threshold; duplicate keys counted once | colluding witnesses can endorse; no gossip; local logs |
+| T21 | Transparency log split-view / equivocation | Merkle roots, signed chained checkpoints, witness cosignature threshold, full-prefix verification | single log key can equivocate; no light-client consistency proof, no gossip/audit; witnesses can withhold |
+| T22 | Adapter over-claim (new adapters) | E2/E3 matrix explicit per adapter; unknown list in each claim; tamper tests | omni-receipt ES256 signatures/timestamp not verified; omni-guard/sandbox unsigned; agent-supply AST not re-run |
+| T23 | Python/browser verifier gaps | documented coverage matrix; unsupported adapter fails closed; parity tests on demo bundles | Python omits omni-receipt/revocation/counter-evidence/witness/transparency; browser harness not run in a real browser in CI |
+| T24 | Conformance suite mistaken for audit | RESULTS.md states self-red-team only; no third-party run/certification | third-party adoption/audit not yet exist |
+| T25 | npm/Sigstore absence mistaken for supply-chain provenance | docs explicitly state npm not published / no npm provenance; Sigstore workflow status separate | no npm credentials; Sigstore workflow must be run and verified; release key still maintainer-held |

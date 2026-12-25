@@ -1,0 +1,197 @@
+{
+  "format": "evidweft.conformance/v1",
+  "generatedAt": "2026-12-25T13:11:28.103Z",
+  "suite": "red-team + parity",
+  "baseline": 3,
+  "mutants": 16,
+  "mutantsRejected": 16,
+  "parityChecks": 4,
+  "failed": 0,
+  "ok": true,
+  "results": [
+    {
+      "name": "baseline pass bundle verifies",
+      "category": "baseline",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "tampered certificate signature",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_SIGNATURE"
+    },
+    {
+      "name": "tampered claim facts (unsigned)",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_SIGNATURE,E_CLAIMS"
+    },
+    {
+      "name": "tampered claim facts + valid issuer re-sign",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_CLAIMS"
+    },
+    {
+      "name": "assurance overclaim (E3) + valid re-sign",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_ASSURANCE"
+    },
+    {
+      "name": "tampered evidence bytes",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_EVIDENCE,E_ASSURANCE"
+    },
+    {
+      "name": "missing evidence file",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_EVIDENCE,E_ASSURANCE"
+    },
+    {
+      "name": "wrong pinned issuer key",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_KEY_MISMATCH"
+    },
+    {
+      "name": "missing --trust-key trustgate (claimed E3)",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_CLAIMS"
+    },
+    {
+      "name": "stale certificate (now > validUntil)",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_STALE,E_POLICY_FRESHNESS,E_POLICY_AGE"
+    },
+    {
+      "name": "policy digest mismatch",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_POLICY_MISMATCH"
+    },
+    {
+      "name": "fail audit bundle without policy is valid evidence",
+      "category": "baseline",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "policy requiring pass rejects audit fail",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_POLICY_FACT"
+    },
+    {
+      "name": "signed revocation list contains certificate",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_REVOKED"
+    },
+    {
+      "name": "open signed counter-evidence",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_COUNTEREVIDENCE_OPEN"
+    },
+    {
+      "name": "unresolved contradicts relation under policy",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_POLICY_CONTRADICTION"
+    },
+    {
+      "name": "tampered witness checkpoint",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_WITNESS_HASH"
+    },
+    {
+      "name": "transparency log baseline",
+      "category": "baseline",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "tampered transparency log entry",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_LOG_ROOT,E_LOG_CERTIFICATE"
+    },
+    {
+      "name": "python verifier: pass bundle + policy",
+      "category": "parity",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: fail bundle + policy rejected",
+      "category": "parity",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: pass bundle without policy",
+      "category": "parity",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "browser verifier module (Node-run; real-browser untested)",
+      "category": "parity",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
