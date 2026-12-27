@@ -1,6 +1,6 @@
 # Evidweft Specification v1 (preview)
 
-**Status:** draft / reference implementation 0.6.0 (2026-12-25, unaudited)
+**Status:** draft / reference implementation 0.6.1 (2026-12-25, unaudited)
 **Name:** Evidweft — evidence + weft (the cross-thread that binds a fabric).
 **Purpose:** a **Trust & Evidence Fabric** for AI agents: compose existing evidence
 artifacts into a signed, content-addressed **assurance certificate** (the evidence set is flat; since 0.2.0 optional claim `relations` form a DAG over claims; a full multi-evidence DAG and automatic truth arbitration remain roadmap) with explicit
@@ -388,3 +388,8 @@ Signed Ed25519 list `{format, version, issuer, issuedAt, nextUpdateAt?, entries:
 - `verifiers/witness_verify.py`: witness log verification (seq/prevHash/hash chain, pinned witness key, signature over hash, optional certificate digest presence) and quorum (distinct pinned keys/ids; all supplied logs must verify; threshold).
 - `verifiers/transparency_verify.py`: full log (entries, per-checkpoint Merkle roots, signed chained checkpoints, pinned log key, witness cosignature threshold on the latest checkpoint, certificate inclusion) and consistency-proof verification against the latest checkpoint.
 - Conformance parity: **13** checks (added witness pass/tamper, transparency pass/tamper, consistency proof). Self-red-team mutants remain 19/19; external kit remains 10 cases; tests 23. **Still omitted from Python: assumptions/unknowns text.**
+
+## 20. v0.6.1 — upstream audit env-read fix + pin refresh
+
+- No wire/format change. `agent-supply 1.0.1` adds optional `env_read` and AST `ast-env-read`; `mcp-tool-poisoning-audit` benchmark now detects `gap-env-read` (accuracy 1.00, evasion 1.00, 13 samples; historical `results/`/`evidence/` remain 1.0.0 outputs and are labeled).
+- evidweft pinned cross-repo contract refreshed: agent-supply `0588d96db8a11d6c3664f028cc85bb6849c8934f`, audit `4d2b7724a7a46da1e1ba18ecbddade68a8ce45ab`. Tests 23; conformance 19/19 + parity 13; external kit 10 cases; external ledger 0.

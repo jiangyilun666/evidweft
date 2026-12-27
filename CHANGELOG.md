@@ -1,3 +1,9 @@
+## 0.6.1 — 2026-12-27
+
+Upstream audit env-read fix + pin refresh (no wire/format change):
+
+- agent-supply 1.0.1 (PR #2): optional skill `env_read` + AST `ast-env-read`; closes mcp-tool-poisoning-audit benchmark `gap-env-read` (accuracy 1.00, evasion 1.00, 13 samples; results/evidence remain historical 1.0.0 outputs and are labeled). audit PR #1 pins agent-supply 1.0.1.
+- evidweft pins refreshed (agent-supply `0588d96`, audit `4793c12`); tests 23; conformance 19/19 + parity 13; external kit 10; external ledger 0; npm unpublished. Static analysis only; other autonomous backlog unchanged.
 ## 0.6.0 — 2026-12-27
 
 Python parity for witness & transparency (no wire/format change):

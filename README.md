@@ -5,7 +5,7 @@ gates, receipts and model/tool identity into a signed, content-addressed
 **assurance certificate** with explicit scope, assumptions, unknowns, freshness,
 delegation, continuity and disclosure primitives.
 
-> **Preview 0.6.0 — unaudited. Evidence is not truth.** Evidweft proves *who
+> **Preview 0.6.1 — unaudited. Evidence is not truth.** Evidweft proves *who
 > asserted what, over which exact bytes, with which recomputable claims, under
 > which assumptions and policy*. It does not prove a model's intent, replace a
 > runtime gate, or make a legal/compliance determination. Read
@@ -50,6 +50,12 @@ Three questions a certificate must keep separate:
 2. **Claim** — what facts does an adapter actually re-derive from them?
 3. **Assurance & scope** — at what level, for which actions, with which
    assumptions, until when, and what remains unknown?
+
+## What is new in 0.6.1 — audit env-read gap closed upstream
+
+- **`agent-supply 1.0.1`** adds an optional skill permission `env_read` (default false; canonical digest unchanged when omitted) and AST detection of `os.environ`/`os.getenv` (ERROR `ast-env-read` unless declared). The public `mcp-tool-poisoning-audit` benchmark's known `gap-env-read` is now detected: **accuracy 1.00, evasion 1.00** (13 samples), while `results/` and `evidence/` remain the honest historical agent-supply 1.0.0 outputs and are labeled so.
+- evidweft's pinned cross-repo contract now uses **agent-supply `0588d96`** and **audit `4d2b772`** (pins refreshed; nightly `upstream-heads` still tests sibling default branches). No verifier wire/format change; tests 23; conformance 19/19 + parity 13; external kit 10 cases unchanged; external ledger 0; npm unpublished.
+- Still static analysis, not a runtime guarantee; env-read is detected only where AST analysis sees it (dynamic/obfuscated forms remain a known limit). Remaining autonomous backlog unchanged (real-browser/hosted verifier, W3C VC, audit raw-attestation re-verification, sandbox/guard signing, plugin sandbox, OMNI Electron CI, agent-deal, lock/SBOM/fuzz/reusable CI, Python assumptions text).
 
 ## What is new in 0.6.0 — Python parity for witness & transparency
 
