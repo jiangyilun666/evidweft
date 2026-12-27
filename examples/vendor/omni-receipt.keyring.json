@@ -1,0 +1,66 @@
+{
+  "format": "evidweft.omni-receipt-keyring/v1",
+  "note": "Test-only fixture keys from omni-receipt vectors/evidence-v2/keys; never use in production.",
+  "supply": {
+    "algorithm": "ed25519",
+    "key_id": "sha256:f8320f1a8bb03f04a945125d11da38b22703707ebe6799e9baf9d09d2bc56d69",
+    "public_key": "rWh_Y5SBdiM3dto9TNRHqRFqE1ReCZm850MacAYTkls"
+  },
+  "issuer": {
+    "keyId": "test-evidence-v2-issuer-key",
+    "publicKeyJwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "h41lSW6xfbUoLGd3WDL897WHNUFKZR-3LueGgQIQQd8",
+      "y": "_WP-aQ8e2_ANosXbYK04oGhcdxCcOcFhD9PYdfTENM4"
+    }
+  },
+  "approver": {
+    "keyId": "test-evidence-v2-approver-key",
+    "publicKeyJwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "GrMFOBgOa6n_X8vSr6pmmPZi6udu9NqrQRYw5MG_WDQ",
+      "y": "85x8YJb6b6VSAFnGq2UeNbYFVMwahzyd7FAuzlMHr38"
+    }
+  },
+  "guardAnchor": {
+    "keyId": "test-evidence-v2-guard-anchor-key",
+    "publicKeyJwk": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "TKc_ps7OxW-95qIFS51HO8HOuwbLf5EtfAE0mjCUlkA",
+      "y": "mZjBk3UdPY87xaaOR5YTCymV7bIdxGYgXeXnCYUJSDo"
+    }
+  },
+  "witnessThreshold": 3,
+  "witnesses": [
+    {
+      "keyId": "test-evidence-v2-witness-1",
+      "publicKeyJwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "fwAx9AqFNymLisjsbvK5yKXs6O8GV3J0pqG3NOOa2i0",
+        "y": "VqpqViCKMf6LvQNTFKilDn28AnmzVNkkdENqrcqnuVE"
+      }
+    },
+    {
+      "keyId": "test-evidence-v2-witness-2",
+      "publicKeyJwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "00QPM4HyfnDxNgVQtQB1FtC7SQPuTRXZuuCK-OmaNB4",
+        "y": "xiLhSJbQQ0NGMjKwTdwlr-O-OuElijMZgstx48nwxZw"
+      }
+    },
+    {
+      "keyId": "test-evidence-v2-witness-3",
+      "publicKeyJwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "pQHJ5C7D3Z47oX7lc2Ob1YUMa3ThJKhFN5I-WsoBXQE",
+        "y": "eqJq0jB-5zyv3O02hbj6xkFK1bjbWr8fECUnTSaJsCM"
+      }
+    }
+  ]
+}

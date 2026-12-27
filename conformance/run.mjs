@@ -17,9 +17,9 @@ import { canonical } from '../src/canonical.mjs';
 import { sha256Hex, ed25519Sign } from '../src/crypto.mjs';
 import { loadPrivateKey, loadPublicKey, writeKeyPair } from '../src/keys.mjs';
 import { createRevocationList } from '../src/revocation.mjs';
-import { createCounterEvidence } from '../src/counterevidence.mjs';
+import { createCounterEvidence, createCounterEvidenceResolution } from '../src/counterevidence.mjs';
 import { appendWitness, verifyWitnessLog, certificateDigestOf } from '../src/witness.mjs';
-import { appendTransparency, cosignCheckpoint, verifyTransparencyLog } from '../src/transparency.mjs';
+import { appendTransparency, cosignCheckpoint, verifyTransparencyLog, consistencyProof, verifyConsistencyProof, findTransparencyEquivocation } from '../src/transparency.mjs';
 import { verifyBundleInBrowser } from '../verifiers/browser/verifier.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -89,11 +89,20 @@ try {
   // 12 revocation
   const rk = await writeKeyPair(join(tmp, 'revoker')); const rkey = loadPrivateKey(rk.privateFile);
   const rev = await createRevocationList({ entries: [{ certificateDigest: await certificateDigestOf(baseCert), reason: 'conformance revocation', revokedAt: NOW }], key: rkey, issuedAt: NOW });
+  writeFileSync(join(tmp, 'revocations.json'), JSON.stringify(rev, null, 2) + '\n');
   v = await nodeVerify({ extra: { revocations: rev, revocationPublicKey: rkey.publicKey } }); record('signed revocation list contains certificate', 'mutant', true, v.rejected, v.codes.join(','));
+  const staleRev = await createRevocationList({ entries: [{ certificateDigest: 'a'.repeat(64), reason: 'other', revokedAt: NOW }], key: rkey, issuedAt: NOW, nextUpdateAt: '2026-12-25T12:01:00Z' });
+  v = await nodeVerify({ extra: { revocations: staleRev, revocationPublicKey: rkey.publicKey } }); record('stale revocation list (nextUpdateAt in past)', 'mutant', true, v.rejected, v.codes.join(','));
   // 13 counter-evidence
   const cb = await writeKeyPair(join(tmp, 'rebutter')); const cbk = loadPrivateKey(cb.privateFile);
   const reb = await createCounterEvidence({ certificate: baseCert, claimId: 'mcp-audit:pre_admission.tool_poisoning', statement: 'Red-team rebuttal with alternative evidence.', key: cbk, submitter: { id: 'red-team' }, now: NOW });
+  writeFileSync(join(tmp, 'rebuttal.json'), JSON.stringify(reb, null, 2) + '\n');
   v = await nodeVerify({ extra: { counterEvidence: [{ rebuttal: reb, publicKey: cbk.publicKey }] } }); record('open signed counter-evidence', 'mutant', true, v.rejected, v.codes.join(','));
+  const resK = await writeKeyPair(join(tmp, 'resolver')); const rsk = loadPrivateKey(resK.privateFile);
+  const rejected = await createCounterEvidenceResolution({ certificate: baseCert, rebuttal: reb, decision: 'rejected', statement: 'conformance: rebuttal rejected', resolver: { id: 'red-team-review' }, key: rsk, now: NOW });
+  const accepted = await createCounterEvidenceResolution({ certificate: baseCert, rebuttal: reb, decision: 'accepted', statement: 'conformance: rebuttal accepted', resolver: { id: 'red-team-review' }, key: rsk, now: NOW });
+  v = await nodeVerify({ extra: { counterEvidence: [{ rebuttal: reb, publicKey: cbk.publicKey }], counterResolutions: [{ resolution: rejected, publicKey: rsk.publicKey }] } }); record('rejected counter-evidence resolution — certificate stands', 'baseline', false, v.rejected, v.codes.join(','));
+  v = await nodeVerify({ extra: { counterEvidence: [{ rebuttal: reb, publicKey: cbk.publicKey }], counterResolutions: [{ resolution: accepted, publicKey: rsk.publicKey }] } }); record('accepted counter-evidence resolution rejects', 'mutant', true, v.rejected, v.codes.join(','));
   // 14 graph contradiction + policy (re-issue with a policy that forbids contradictions)
   const graphPolicy = { ...POLICY, name: 'evidweft-conformance-no-contradiction', requireNoContradictions: true };
   const tgBytes = baseEvidence[baseCert.evidence[0].digest]; const mcpBytes = baseEvidence[baseCert.evidence[1].digest];
@@ -122,6 +131,12 @@ try {
   const badLog = JSON.parse(JSON.stringify(tlog)); badLog.entries[0].certificateDigest = '1'.repeat(64);
   tr = await verifyTransparencyLog({ log: badLog, logPublicKey: lpub.publicKey, witnessKeys: [wk.publicKey], threshold: 1, expectedCertificateDigest: await certificateDigestOf(baseCert) });
   record('tampered transparency log entry', 'mutant', true, !tr.ok, tr.errors.map((e) => e.code).join(','));
+  const leaves = [await certificateDigestOf(baseCert), '1'.repeat(64), '2'.repeat(64)];
+  const cp = await consistencyProof(leaves, 2);
+  record('transparency consistency proof baseline', 'baseline', false, !(await verifyConsistencyProof(cp)), '');
+  record('tampered consistency proof', 'mutant', true, !(await verifyConsistencyProof({ ...cp, newRoot: 'f'.repeat(64) })), 'E_CONSISTENCY');
+  const equiv = findTransparencyEquivocation([tlog, { ...JSON.parse(JSON.stringify(tlog)), checkpoints: [{ ...tlog.checkpoints[0], rootHash: 'd'.repeat(64) }] }]);
+  record('transparency equivocation detection baseline', 'baseline', false, equiv.length === 0, '');
   // 17 Python verifier parity
   const py = (bundle, policyFlag = true) => {
     const args = ['verifiers/evidweft_verify.py', '--bundle', bundle, '--public-key', 'examples/keys/demo-issuer.pub.json', '--trust-key', 'trustgate=examples/vendor/trustgate/issuer.pub.json', '--now', NOW];
@@ -131,6 +146,12 @@ try {
   let pr = py('examples/bundles/pass'); record('python verifier: pass bundle + policy', 'parity', false, pr.status !== 0, pr.stderr || '');
   pr = py('examples/bundles/fail'); record('python verifier: fail bundle + policy rejected', 'parity', true, pr.status !== 0, '');
   pr = py('examples/bundles/pass', false); record('python verifier: pass bundle without policy', 'parity', false, pr.status !== 0, '');
+  pr = spawnSync('python', ['verifiers/evidweft_verify.py', '--bundle', 'examples/bundles/pass', '--public-key', 'examples/keys/demo-issuer.pub.json', '--trust-key', 'trustgate=examples/vendor/trustgate/issuer.pub.json', '--now', NOW, '--revocations', join(tmp, 'revocations.json'), '--revocation-key', rk.publicFile, '--json'], { cwd: ROOT, encoding: 'utf8' });
+  record('python verifier: signed revocation rejects', 'parity', true, pr.status !== 0, pr.stderr || '');
+  pr = spawnSync('python', ['verifiers/evidweft_verify.py', '--bundle', 'examples/bundles/pass', '--public-key', 'examples/keys/demo-issuer.pub.json', '--trust-key', 'trustgate=examples/vendor/trustgate/issuer.pub.json', '--now', NOW, '--counter-evidence', join(tmp, 'rebuttal.json'), '--counter-key', cb.publicFile, '--json'], { cwd: ROOT, encoding: 'utf8' });
+  record('python verifier: open counter-evidence rejects', 'parity', true, pr.status !== 0, pr.stderr || '');
+  pr = spawnSync('python', ['verifiers/dsse_verify.py', '--envelope', 'examples/bundles/pass/attestation.intoto.json', '--public-key', 'examples/keys/demo-issuer.pub.json', '--json'], { cwd: ROOT, encoding: 'utf8' });
+  record('python verifier: DSSE demo verifies', 'parity', false, pr.status !== 0, pr.stderr || '');
   // 18 browser-core module (run under Node; not a real browser)
   const web = await verifyBundleInBrowser({
     certificateText: readFileSync(join(B, 'certificate.json'), 'utf8'),

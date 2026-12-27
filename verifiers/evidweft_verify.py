@@ -337,6 +337,89 @@ ADAPTERS = {
 }
 
 
+# ---------------- v0.4: revocation, counter-evidence/resolution (parity) --------
+def verify_ed25519(public_key: str, message: str, sig_b64: str) -> bool:
+    return sig_ok(public_key, message, sig_b64)
+
+
+def verify_revocation_list_py(lst, public_key: str, now_iso: str | None = None, max_age=None):
+    errs = []
+    if not is_obj(lst) or lst.get("format") != "evidweft.revocations/v1" or lst.get("version") != 1:
+        return [{"code": "E_REVOCATION_FORMAT", "message": "not a revocation list"}], None
+    unsigned = {k: v for k, v in lst.items() if k != "signature"}
+    sig = lst.get("signature")
+    if not public_key:
+        errs.append({"code": "E_REVOCATION_KEY", "message": "pinned revocation key required"})
+    elif not is_obj(sig) or sig.get("alg") != "Ed25519" or sig.get("publicKey") != public_key:
+        errs.append({"code": "E_REVOCATION_KEY", "message": "revocation signature key mismatch/malformed"})
+    elif not verify_ed25519(public_key, canonical(unsigned), sig.get("value", "")):
+        errs.append({"code": "E_REVOCATION_SIGNATURE", "message": "revocation list signature invalid"})
+    if now_iso is not None:
+        try:
+            now_dt = parse_time(now_iso); issued = parse_time(lst.get("issuedAt"))
+            if issued > now_dt:
+                errs.append({"code": "E_REVOCATION_NOT_YET_VALID", "message": "revocation list from the future"})
+            if lst.get("nextUpdateAt") is not None and now_dt > parse_time(lst["nextUpdateAt"]):
+                errs.append({"code": "E_REVOCATION_STALE", "message": "revocation list expired (nextUpdateAt)"})
+            if max_age is not None and (now_dt - issued).total_seconds() > max_age:
+                errs.append({"code": "E_REVOCATION_STALE", "message": "revocation list too old"})
+        except Exception as exc:
+            errs.append({"code": "E_REVOCATION_FORMAT", "message": f"invalid revocation timestamps: {exc}"})
+    if not isinstance(lst.get("entries"), list):
+        errs.append({"code": "E_REVOCATION_FORMAT", "message": "entries must be an array"})
+    return errs, (lst.get("entries") if isinstance(lst.get("entries"), list) else [])
+
+
+def _verify_counter_binding(rebuttal, cert, cert_digest, public_key):
+    errs = []
+    if not is_obj(rebuttal) or rebuttal.get("format") != "evidweft.counterevidence/v1" or rebuttal.get("version") != 1:
+        return ["not a counterevidence/v1 statement"]
+    unsigned = {k: v for k, v in rebuttal.items() if k != "signature"}
+    sig = rebuttal.get("signature")
+    if not is_obj(sig) or sig.get("alg") != "Ed25519":
+        errs.append("signature malformed")
+    elif rebuttal.get("submittedBy", {}).get("publicKey") != public_key:
+        errs.append("rebuttal signed by a different key than pinned")
+    elif not verify_ed25519(public_key, canonical(unsigned), sig.get("value", "")):
+        errs.append("rebuttal signature invalid")
+    if rebuttal.get("certificateDigest") != cert_digest:
+        errs.append("rebuttal does not reference this certificate")
+    claim_ids = {c.get("id") for c in (cert.get("claims") or []) if isinstance(c, dict)}
+    if rebuttal.get("claimId") not in claim_ids:
+        errs.append("rebuttal references unknown claim")
+    if not isinstance(rebuttal.get("statement"), str) or not rebuttal["statement"].strip():
+        errs.append("statement missing")
+    if not isinstance(rebuttal.get("evidenceDigests"), list) or any(not is_hex64(x) for x in rebuttal["evidenceDigests"]):
+        errs.append("evidenceDigests invalid")
+    return errs
+
+
+def _verify_resolution_binding(resolution, rebuttal, cert, cert_digest, public_key):
+    errs = []
+    if not is_obj(resolution) or resolution.get("format") != "evidweft.counterevidence-resolution/v1" or resolution.get("version") != 1:
+        return ["not a counterevidence-resolution/v1 statement"]
+    unsigned = {k: v for k, v in resolution.items() if k != "signature"}
+    sig = resolution.get("signature")
+    if not is_obj(sig) or sig.get("alg") != "Ed25519":
+        errs.append("resolution signature malformed")
+    elif resolution.get("resolvedBy", {}).get("publicKey") != public_key:
+        errs.append("resolution signed by a different key than pinned")
+    elif not verify_ed25519(public_key, canonical(unsigned), sig.get("value", "")):
+        errs.append("resolution signature invalid")
+    if resolution.get("certificateDigest") != cert_digest:
+        errs.append("resolution certificate binding mismatch")
+    if resolution.get("rebuttalDigest") != sha256_hex(canonical(rebuttal)):
+        errs.append("resolution rebuttal binding mismatch")
+    if resolution.get("claimId") != (rebuttal or {}).get("claimId"):
+        errs.append("resolution claimId mismatch")
+    if resolution.get("decision") not in ("accepted", "rejected"):
+        errs.append("resolution decision invalid")
+    if not isinstance(resolution.get("statement"), str) or not resolution["statement"].strip():
+        errs.append("resolution statement missing")
+    return errs
+
+
+
 def policy_check(policy, cert, effective):
     errors = []
     if not is_obj(policy) or policy.get("version") != 1 or not isinstance(policy.get("name"), str):
@@ -351,6 +434,8 @@ def policy_check(policy, cert, effective):
         errors.append({"code": "E_POLICY_AGE", "message": "certificate too old"})
     if policy.get("requireNoContradictions") is True and effective["contradictions"]:
         errors.append({"code": "E_POLICY_CONTRADICTION", "message": "contradictions present"})
+    if policy.get("requireNoCounterEvidence") is True and (effective.get("openCounterEvidence", 0) + effective.get("acceptedCounterEvidence", 0)) > 0:
+        errors.append({"code": "E_POLICY_COUNTEREVIDENCE", "message": "open/accepted counter-evidence present"})
     props = {c.get("property") for c in cert.get("claims", [])}
     for req in policy.get("requireClaims") or []:
         if req not in props:
@@ -371,8 +456,8 @@ def policy_check(policy, cert, effective):
     return errors
 
 
-def verify_bundle(bundle_dir: str, public_key: str, trust_keys: dict, now: str | None = None, policy: dict | None = None) -> dict:
-    errors = []; checks = {"format": False, "signature": False, "evidence": False, "claims": False, "assurance": False, "freshness": None, "policy": None}
+def verify_bundle(bundle_dir: str, public_key: str, trust_keys: dict, now: str | None = None, policy: dict | None = None, revocations=None, revocation_key: str | None = None, revocation_max_age=None, counter_evidence=None, counter_resolutions=None) -> dict:
+    errors = []; checks = {"format": False, "signature": False, "evidence": False, "claims": False, "assurance": False, "freshness": None, "policy": None, "revocations": None, "counterEvidence": None}
     root = Path(bundle_dir)
     cert = json.loads((root / "certificate.json").read_text(encoding="utf-8"))
     if not is_obj(cert) or cert.get("format") != CERT_FORMAT or cert.get("version") != 1:
@@ -481,6 +566,53 @@ def verify_bundle(bundle_dir: str, public_key: str, trust_keys: dict, now: str |
     checks["freshness"] = freshness
     indep = (claimed.get("independence") or {}).get("level", "unknown") if is_obj(claimed.get("independence")) else "unknown"
     effective = {"evidence": computed_evidence, "freshness": freshness, "independence": indep, "ageSeconds": age, "contradictions": contradictions}
+    # optional revocation list (authenticated + freshness)
+    if revocations is not None:
+        rerrs, entries = verify_revocation_list_py(revocations, revocation_key or "", now_iso=now, max_age=revocation_max_age)
+        if rerrs:
+            for e in rerrs:
+                errors.append(e)
+            checks["revocations"] = "invalid"
+        else:
+            hit = next((e for e in (entries or []) if e.get("certificateDigest") == cert_digest), None)
+            if hit:
+                errors.append({"code": "E_REVOKED", "message": f"certificate revoked: {hit.get('reason')} ({hit.get('revokedAt')})"})
+                checks["revocations"] = "revoked"
+            else:
+                checks["revocations"] = "not-revoked"
+    # optional signed counter-evidence + resolutions
+    counter_results = []
+    for item in counter_evidence or []:
+        reb = item.get("rebuttal"); ckey = item.get("publicKey")
+        cerrs = _verify_counter_binding(reb, cert, cert_digest, ckey or "")
+        for e in cerrs:
+            errors.append({"code": "E_COUNTEREVIDENCE_BINDING", "message": e})
+        status = "open"; resolution_info = None
+        if not cerrs:
+            matching = []
+            for ritem in counter_resolutions or []:
+                rr = _verify_resolution_binding(ritem.get("resolution"), reb, cert, cert_digest, ritem.get("publicKey") or "")
+                if not rr:
+                    matching.append(ritem["resolution"])
+                else:
+                    for e in rr:
+                        errors.append({"code": "E_COUNTEREVIDENCE_RESOLUTION_BINDING", "message": e})
+            if matching:
+                decisions = {m.get("decision") for m in matching}
+                if len(decisions) > 1:
+                    errors.append({"code": "E_COUNTEREVIDENCE_RESOLUTION_CONFLICT", "message": "conflicting resolutions"})
+                resolution_info = matching[0]; status = resolution_info.get("decision")
+            if status == "open":
+                errors.append({"code": "E_COUNTEREVIDENCE_OPEN", "message": f"open counter-evidence against claim {reb.get('claimId')}"})
+            elif status == "accepted":
+                errors.append({"code": "E_COUNTEREVIDENCE_ACCEPTED", "message": f"counter-evidence accepted for claim {reb.get('claimId')}"})
+        counter_results.append({"claimId": (reb or {}).get("claimId"), "status": status, "ok": not cerrs, "resolution": resolution_info})
+    if counter_evidence:
+        checks["counterEvidence"] = counter_results
+    effective["openCounterEvidence"] = sum(1 for r in counter_results if r.get("ok") and r.get("status") == "open")
+    effective["acceptedCounterEvidence"] = sum(1 for r in counter_results if r.get("ok") and r.get("status") == "accepted")
+    effective["resolvedCounterEvidence"] = sum(1 for r in counter_results if r.get("ok") and r.get("status") == "rejected")
+    effective["disputed"] = bool(contradictions) or effective["openCounterEvidence"] > 0 or effective["acceptedCounterEvidence"] > 0
     policy_result = None
     if policy:
         perrs = policy_check(policy, cert, effective)
@@ -492,10 +624,21 @@ def verify_bundle(bundle_dir: str, public_key: str, trust_keys: dict, now: str |
 
 
 def main() -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     ap = argparse.ArgumentParser(description="Evidweft Python verifier (stdlib only)")
     ap.add_argument("--bundle", required=True)
     ap.add_argument("--public-key", required=True)
     ap.add_argument("--trust-key", action="append", default=[])
+    ap.add_argument("--revocations")
+    ap.add_argument("--revocation-key")
+    ap.add_argument("--revocation-max-age", type=float)
+    ap.add_argument("--counter-evidence", action="append", default=[])
+    ap.add_argument("--counter-key")
+    ap.add_argument("--counter-resolution", action="append", default=[])
+    ap.add_argument("--resolution-key")
     ap.add_argument("--policy")
     ap.add_argument("--now")
     ap.add_argument("--json", action="store_true")
@@ -507,7 +650,21 @@ def main() -> int:
         a, p = spec.split("=", 1)
         trust_keys[a] = load_pub(p)
     policy = json.loads(Path(args.policy).read_text(encoding="utf-8")) if args.policy else None
-    res = verify_bundle(args.bundle, load_pub(args.public_key)["publicKey"], trust_keys, args.now, policy)
+    revocations = json.loads(Path(args.revocations).read_text(encoding="utf-8")) if args.revocations else None
+    rev_key = load_pub(args.revocation_key)["publicKey"] if args.revocation_key else None
+    counter_evidence = []
+    if args.counter_evidence:
+        if not args.counter_key:
+            print("--counter-key is required with --counter-evidence", file=sys.stderr); return 2
+        ckey = load_pub(args.counter_key)["publicKey"]
+        counter_evidence = [{"rebuttal": json.loads(Path(f).read_text(encoding="utf-8")), "publicKey": ckey} for f in args.counter_evidence]
+    counter_resolutions = []
+    if args.counter_resolution:
+        if not args.resolution_key:
+            print("--resolution-key is required with --counter-resolution", file=sys.stderr); return 2
+        rkey = load_pub(args.resolution_key)["publicKey"]
+        counter_resolutions = [{"resolution": json.loads(Path(f).read_text(encoding="utf-8")), "publicKey": rkey} for f in args.counter_resolution]
+    res = verify_bundle(args.bundle, load_pub(args.public_key)["publicKey"], trust_keys, args.now, policy, revocations=revocations, revocation_key=rev_key, revocation_max_age=args.revocation_max_age, counter_evidence=counter_evidence, counter_resolutions=counter_resolutions)
     if args.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
     else:

@@ -163,3 +163,85 @@ export async function verifyTransparencyLog({ log, logPublicKey, witnessKeys = [
   const ok = errors.length === 0;
   return { ok, checks, errors, entries: log.entries.length, checkpoints: log.checkpoints.length, rootHash: latest.rootHash, treeSize: latest.treeSize, latest, certifiedIndex: expectedCertificateDigest !== undefined ? digests.indexOf(expectedCertificateDigest) : undefined, cosigners: Array.isArray(latest.cosignatures) ? latest.cosignatures.map((c) => c.witness && c.witness.keyId).filter(Boolean) : [] };
 }
+
+// ---- Light-client consistency proofs (v0.4.0) -----------------------------
+// RFC 6962-style Merkle consistency proof: prove tree of size oldSize is a
+// prefix of the tree of size newSize without downloading all leaves.
+async function subproof(m, leafHashes, b) {
+  const n = leafHashes.length;
+  if (m === n) return b ? [] : [await mth(leafHashes)];
+  const k = largestPow2LessThan(n);
+  if (m <= k) return [...(await subproof(m, leafHashes.slice(0, k), b)), await mth(leafHashes.slice(k))];
+  return [...(await subproof(m - k, leafHashes.slice(k), false)), await mth(leafHashes.slice(0, k))];
+}
+export async function consistencyProof(certificateDigests, oldSize) {
+  const n = certificateDigests.length;
+  if (!Number.isInteger(oldSize) || oldSize < 1 || oldSize > n) throw new Error('oldSize out of range');
+  const hashes = await Promise.all(certificateDigests.map((d) => leafHash(d)));
+  return { format: 'evidweft.consistency-proof/v1', oldSize, newSize: n, oldRoot: await mth(hashes.slice(0, oldSize)), newRoot: await mth(hashes), proof: await subproof(oldSize, hashes, true) };
+}
+export async function verifyConsistencyProof({ oldSize, newSize, oldRoot, newRoot, proof }) {
+  try {
+    if (!Number.isInteger(oldSize) || !Number.isInteger(newSize) || oldSize < 1 || oldSize > newSize || !Array.isArray(proof)) return false;
+    if (typeof oldRoot !== 'string' || typeof newRoot !== 'string' || !/^[0-9a-f]{64}$/.test(oldRoot) || !/^[0-9a-f]{64}$/.test(newRoot)) return false;
+    if (oldSize === newSize) return proof.length === 0 && oldRoot === newRoot;
+    if (newSize > 0 && oldSize === 0) return false;
+    const isPow2 = (x) => (x & (x - 1)) === 0;
+    let fn = oldSize - 1; let sn = newSize - 1;
+    let fr, sr; let idx = 0;
+    if (isPow2(oldSize)) { fr = oldRoot; sr = oldRoot; }
+    else {
+      if (proof.length === 0) return false;
+      const first = proof[0]; if (!/^[0-9a-f]{64}$/.test(first)) return false;
+      fr = first; sr = first; idx = 1;
+    }
+    while ((fn & 1) === 1) { fn >>= 1; sn >>= 1; }
+    for (; idx < proof.length; idx++) {
+      const c = proof[idx];
+      if (!/^[0-9a-f]{64}$/.test(c)) return false;
+      if (sn === 0) return false;
+      if ((fn & 1) === 1 || fn === sn) {
+        fr = await nodeHash(c, fr);
+        sr = await nodeHash(c, sr);
+        while ((fn & 1) === 0 && fn !== 0) { fn >>= 1; sn >>= 1; }
+      } else {
+        sr = await nodeHash(sr, c);
+      }
+      fn >>= 1; sn >>= 1;
+    }
+    return sn === 0 && fr === oldRoot && sr === newRoot;
+  } catch { return false; }
+}
+
+// Equivocation detection across transparency logs: same log public key issuing
+// different roots for the same treeSize, or the same witness key cosigning
+// conflicting roots for the same (log key, treeSize). No gossip transport is
+// implemented; this is a verifier-side check over logs you already have.
+export function findTransparencyEquivocation(logs) {
+  const conflicts = [];
+  const byHead = new Map(); // logKey|treeSize -> {root, where}
+  const cosigs = new Map(); // witnessKey|logKey|treeSize|root -> [where]
+  for (const [li, log] of (logs || []).entries()) {
+    if (!isObj(log) || !Array.isArray(log.checkpoints)) continue;
+    for (const [ci, cp] of log.checkpoints.entries()) {
+      if (!isObj(cp) || !isObj(cp.log)) continue;
+      const key = `${cp.log.publicKey}|${cp.treeSize}`;
+      const where = { logIndex: li, checkpointIndex: ci, treeSize: cp.treeSize, rootHash: cp.rootHash, log: cp.log };
+      if (!byHead.has(key)) byHead.set(key, { root: cp.rootHash, where });
+      else if (byHead.get(key).root !== cp.rootHash) conflicts.push({ type: 'log-equivocation', logKey: cp.log.publicKey, treeSize: cp.treeSize, roots: [byHead.get(key).root, cp.rootHash], where: [byHead.get(key).where, where] });
+      for (const c of cp.cosignatures || []) {
+        if (!isObj(c) || !isObj(c.witness)) continue;
+        const ck = `${c.witness.publicKey}|${cp.log.publicKey}|${cp.treeSize}|${cp.rootHash}`;
+        if (!cosigs.has(ck)) cosigs.set(ck, { witnessKey: c.witness.publicKey, logKey: cp.log.publicKey, treeSize: cp.treeSize, root: cp.rootHash, where });
+      }
+    }
+  }
+  // Detect the same witness key cosigning two roots for the same log/treeSize.
+  const seen = new Map();
+  for (const c of cosigs.values()) {
+    const k = `${c.witnessKey}|${c.logKey}|${c.treeSize}`;
+    if (!seen.has(k)) seen.set(k, c);
+    else if (seen.get(k).root !== c.root) conflicts.push({ type: 'witness-equivocation', witnessKey: c.witnessKey, logKey: c.logKey, treeSize: c.treeSize, roots: [seen.get(k).root, c.root], where: [seen.get(k).where, c.where] });
+  }
+  return conflicts;
+}

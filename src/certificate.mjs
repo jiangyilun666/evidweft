@@ -6,7 +6,7 @@ import { getAdapter } from './adapters/index.mjs';
 import { atLeast, minEvidence, INDEPENDENCE_LEVELS } from './assurance.mjs';
 import { resolveRelations, validateClaimGraph } from './graph.mjs';
 import { verifyRevocationList, findRevocation } from './revocation.mjs';
-import { verifyCounterEvidence } from './counterevidence.mjs';
+import { verifyCounterEvidence, verifyCounterEvidenceResolution } from './counterevidence.mjs';
 
 export const CERT_FORMAT = 'evidweft.certificate/v1';
 export const CERT_VERSION = 1;
@@ -68,7 +68,7 @@ export function evaluatePolicy(policy, certificate, effective) {
   if (policy.requireIndependence && !policy.requireIndependence.includes(effective.independence)) add('E_POLICY_INDEPENDENCE', `independence ${effective.independence} not in required set ${policy.requireIndependence.join(',')}`);
   if (policy.maxAgeSeconds !== undefined && effective.ageSeconds > policy.maxAgeSeconds) add('E_POLICY_AGE', `certificate age ${Math.floor(effective.ageSeconds)}s exceeds max ${policy.maxAgeSeconds}s`);
   if (policy.requireNoContradictions === true && (effective.contradictions || []).length > 0) add('E_POLICY_CONTRADICTION', `graph has ${effective.contradictions.length} unresolved contradicts relation(s)`);
-  if (policy.requireNoCounterEvidence === true && (effective.openCounterEvidence || 0) > 0) add('E_POLICY_COUNTEREVIDENCE', `${effective.openCounterEvidence} open counter-evidence statement(s)`);
+  if (policy.requireNoCounterEvidence === true && ((effective.openCounterEvidence || 0) + (effective.acceptedCounterEvidence || 0)) > 0) add('E_POLICY_COUNTEREVIDENCE', `${effective.openCounterEvidence || 0} open + ${effective.acceptedCounterEvidence || 0} accepted counter-evidence statement(s)`);
   const props = new Set(certificate.claims.map((c) => c.property));
   for (const req of policy.requireClaims || []) if (!props.has(req)) add('E_POLICY_CLAIM', `required claim missing: ${req}`);
   for (const [prop, expected] of Object.entries(policy.requireFacts || {})) {
@@ -154,7 +154,7 @@ export async function issueCertificate({
 }
 
 export async function verifyCertificate({
-  certificate, evidenceBytesByDigest, publicKey, trustKeys = {}, policy, now, assumesCurrent, revocations, revocationPublicKey, counterEvidence = [],
+  certificate, evidenceBytesByDigest, publicKey, trustKeys = {}, policy, now, assumesCurrent, revocations, revocationPublicKey, revocationMaxAgeSeconds, counterEvidence = [], counterResolutions = [],
 }) {
   const errors = [];
   const add = (code, message) => errors.push({ code, message });
@@ -276,7 +276,7 @@ export async function verifyCertificate({
   // revocation list (optional; must be authenticated with a pinned key)
   let revocation = { checked: false, revoked: false, list: null };
   if (revocations !== undefined && revocations !== null) {
-    const rv = await verifyRevocationList({ list: revocations, publicKey: revocationPublicKey });
+    const rv = await verifyRevocationList({ list: revocations, publicKey: revocationPublicKey, now: iso(nowMs), maxAgeSeconds: revocationMaxAgeSeconds });
     if (!rv.ok) {
       for (const e of rv.errors) add(e.code, e.message);
       checks.revocations = 'invalid';
@@ -292,13 +292,34 @@ export async function verifyCertificate({
   const counterResults = [];
   for (const item of counterEvidence || []) {
     const cr = await verifyCounterEvidence({ rebuttal: item.rebuttal, certificate, certificateDigest: certDigest, publicKey: item.publicKey });
-    counterResults.push({ claimId: cr.claimId || null, submittedBy: cr.submittedBy || null, submittedAt: cr.submittedAt || null, status: cr.status || 'open', ok: cr.ok, errors: cr.errors });
     for (const e of cr.errors) add(e.code, e.message);
-    if (cr.ok) add('E_COUNTEREVIDENCE_OPEN', `open counter-evidence against claim ${cr.claimId} from ${cr.submittedBy && cr.submittedBy.id ? cr.submittedBy.id : 'unknown'}`);
+    let status = 'open'; let resolution = null;
+    if (cr.ok) {
+      // A signed resolution by a pinned resolver key can close the rebuttal.
+      const matching = [];
+      for (const itemRes of counterResolutions || []) {
+        const rr = await verifyCounterEvidenceResolution({ resolution: itemRes.resolution, rebuttal: item.rebuttal, certificate, certificateDigest: certDigest, publicKey: itemRes.publicKey });
+        if (rr.ok) matching.push(rr);
+        else if (rr.errors.length) {
+          // Only surface errors for resolutions that purport to bind this rebuttal;
+          // unrelated resolutions are rejected by their binding check above.
+          for (const e of rr.errors) add(e.code, e.message);
+        }
+      }
+      if (matching.length > 1 && new Set(matching.map((m) => m.decision)).size > 1) {
+        add('E_COUNTEREVIDENCE_RESOLUTION_CONFLICT', `conflicting resolutions for claim ${cr.claimId}`);
+      }
+      if (matching.length) { resolution = matching[0]; status = resolution.decision; }
+      if (status === 'open') add('E_COUNTEREVIDENCE_OPEN', `open counter-evidence against claim ${cr.claimId} from ${cr.submittedBy && cr.submittedBy.id ? cr.submittedBy.id : 'unknown'}`);
+      else if (status === 'accepted') add('E_COUNTEREVIDENCE_ACCEPTED', `counter-evidence accepted for claim ${cr.claimId}: ${resolution.statement}`);
+    }
+    counterResults.push({ claimId: cr.claimId || null, submittedBy: cr.submittedBy || null, submittedAt: cr.submittedAt || null, status, ok: cr.ok, errors: cr.errors, ...(resolution ? { resolution: { decision: resolution.decision, resolvedBy: resolution.resolvedBy, resolvedAt: resolution.resolvedAt, statement: resolution.statement } } : {}) });
   }
   checks.counterEvidence = counterEvidence && counterEvidence.length ? counterResults : null;
   const openCounter = counterResults.filter((r) => r.ok && r.status === 'open').length;
-  effective = { evidence: computedEvidence, freshness, independence, ageSeconds, driftedAssumptions: drifted, assumptionsChecked: assumptionsStatus === 'checked', contradictions: graph.contradictions || [], openCounterEvidence: openCounter, revoked: revocation.revoked, graphValid: graph.ok, disputed: (graph.contradictions || []).length > 0 || openCounter > 0 };
+  const acceptedCounter = counterResults.filter((r) => r.ok && r.status === 'accepted').length;
+  const resolvedCounter = counterResults.filter((r) => r.ok && r.status === 'rejected').length;
+  effective = { evidence: computedEvidence, freshness, independence, ageSeconds, driftedAssumptions: drifted, assumptionsChecked: assumptionsStatus === 'checked', contradictions: graph.contradictions || [], openCounterEvidence: openCounter, acceptedCounterEvidence: acceptedCounter, resolvedCounterEvidence: resolvedCounter, revoked: revocation.revoked, graphValid: graph.ok, disputed: (graph.contradictions || []).length > 0 || openCounter > 0 || acceptedCounter > 0 };
 
   // policy
   let policyResult = null;

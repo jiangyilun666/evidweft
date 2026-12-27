@@ -1,11 +1,11 @@
 {
   "format": "evidweft.conformance/v1",
-  "generatedAt": "2026-12-25T13:44:07.834Z",
+  "generatedAt": "2026-12-27T09:23:33.591Z",
   "suite": "red-team + parity",
-  "baseline": 3,
-  "mutants": 16,
-  "mutantsRejected": 16,
-  "parityChecks": 4,
+  "baseline": 6,
+  "mutants": 19,
+  "mutantsRejected": 19,
+  "parityChecks": 7,
   "failed": 0,
   "ok": true,
   "results": [
@@ -122,12 +122,36 @@
       "detail": "E_REVOKED"
     },
     {
+      "name": "stale revocation list (nextUpdateAt in past)",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_REVOCATION_STALE"
+    },
+    {
       "name": "open signed counter-evidence",
       "category": "mutant",
       "expected": "reject",
       "actual": "reject",
       "ok": true,
       "detail": "E_COUNTEREVIDENCE_OPEN"
+    },
+    {
+      "name": "rejected counter-evidence resolution — certificate stands",
+      "category": "baseline",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "accepted counter-evidence resolution rejects",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_COUNTEREVIDENCE_ACCEPTED"
     },
     {
       "name": "unresolved contradicts relation under policy",
@@ -162,6 +186,30 @@
       "detail": "E_LOG_ROOT,E_LOG_CERTIFICATE"
     },
     {
+      "name": "transparency consistency proof baseline",
+      "category": "baseline",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "tampered consistency proof",
+      "category": "mutant",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": "E_CONSISTENCY"
+    },
+    {
+      "name": "transparency equivocation detection baseline",
+      "category": "baseline",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "python verifier: pass bundle + policy",
       "category": "parity",
       "expected": "accept",
@@ -179,6 +227,30 @@
     },
     {
       "name": "python verifier: pass bundle without policy",
+      "category": "parity",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: signed revocation rejects",
+      "category": "parity",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: open counter-evidence rejects",
+      "category": "parity",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: DSSE demo verifies",
       "category": "parity",
       "expected": "accept",
       "actual": "accept",

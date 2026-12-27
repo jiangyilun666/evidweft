@@ -28,6 +28,11 @@ export function loadPrivateKey(file) {
 
 export function loadPublicKey(file) {
   const data = JSON.parse(readFileSync(resolve(file), 'utf8'));
+  // Omni-receipt multi-key keyring (v0.4): Ed25519 supply + ES256 issuer,
+  // approver, guard anchor and evidence witnesses.
+  if (data && data.format === 'evidweft.omni-receipt-keyring/v1') {
+    return { keyring: data, publicKey: data.supply && data.supply.public_key ? data.supply.public_key : null, keyId: null };
+  }
   // Accepted shapes: evidweft/trustgate {alg:'Ed25519', publicKey}, agent-supply
   // {algorithm:'ed25519', public_key, key_id}, or a raw {publicKey} pin.
   let publicKey; let keyId = null;

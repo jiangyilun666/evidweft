@@ -1,3 +1,13 @@
+## 0.4.0 — 2026-12-27
+
+Assurance-hardening release:
+
+- **Counter-evidence resolution** (`evidweft.counterevidence-resolution/v1`): signed `resolve` by a pinned resolver key (`accepted`/`rejected`); `verify --counter-resolution --resolution-key`; conflicting decisions rejected; accepted → `E_COUNTEREVIDENCE_ACCEPTED`; unresolved → `E_COUNTEREVIDENCE_OPEN`; policy counts open+accepted. No automatic truth; adjudication by key.
+- **Revocation freshness**: `nextUpdateAt` + `--revocation-max-age` enforced (`E_REVOCATION_STALE`/`E_REVOCATION_NOT_YET_VALID`). **Delegation revocation** list (`evidweft.delegation-revocations/v1`; `delegation-revoke`; `delegation-verify --revocations --revocation-key`; `E_DELEGATION_REVOKED`).
+- **Transparency**: RFC 6962-style consistency proofs (`log-consistency`, `log-verify-consistency`; tested all sizes 1..9) and local equivocation detection (`log-equivocation`; log-key and witness-key conflicts across supplied logs). No gossip transport/network split-view detection.
+- **omni-receipt ES256 via keyring** (`evidweft.omni-receipt-keyring/v1`; `--trust-key omni-receipt=examples/vendor/omni-receipt.keyring.json`): supply Ed25519 + receipt/approval/guard-anchor/evidence-witness P-256 ES256 + witness threshold; RFC 3161 timestamp not verified. Legacy single-key path remains supply-only.
+- **Python parity**: `evidweft_verify.py` adds revocation/freshness, counter-evidence and resolutions; new `verifiers/dsse_verify.py`; still omits omni-receipt/witness/transparency/assumptions text.
+- **CI/docs**: `scripts/check-docs.mjs` blocks stale version debt and suite-number conflation; `upstream-heads.yml` nightly unpinned cross-repo contract; pinned SHAs refreshed. Tests **23**; self-red-team **19/19 mutants + 7 parity**; external kit **10 cases** unchanged; external-validation ledger **0 third-party**. npm not published.
 ## 0.3.1 — 2026-12-25
 
 Documentation consistency release (no code, API, format or test change):
