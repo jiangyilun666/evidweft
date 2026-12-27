@@ -1,11 +1,11 @@
 {
   "format": "evidweft.conformance/v1",
-  "generatedAt": "2026-12-27T09:44:48.210Z",
+  "generatedAt": "2026-12-27T10:10:17.700Z",
   "suite": "red-team + parity",
   "baseline": 6,
   "mutants": 19,
   "mutantsRejected": 19,
-  "parityChecks": 8,
+  "parityChecks": 13,
   "failed": 0,
   "ok": true,
   "results": [
@@ -259,6 +259,46 @@
     },
     {
       "name": "python verifier: omni-receipt ES256 bundle parity",
+      "category": "parity",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: witness log parity",
+      "category": "parity",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: tampered witness log rejects",
+      "category": "parity",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: transparency log parity",
+      "category": "parity",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: tampered transparency log rejects",
+      "category": "parity",
+      "expected": "reject",
+      "actual": "reject",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: consistency proof parity",
       "category": "parity",
       "expected": "accept",
       "actual": "accept",

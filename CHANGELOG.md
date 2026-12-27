@@ -1,3 +1,10 @@
+## 0.6.0 — 2026-12-27
+
+Python parity for witness & transparency (no wire/format change):
+
+- New `verifiers/witness_verify.py` (witness log + quorum; stdlib) and `verifiers/transparency_verify.py` (full log + cosignature threshold + inclusion + consistency proof; stdlib).
+- Conformance parity 8 → **13** (witness pass/tamper, transparency pass/tamper, consistency proof); self-red-team remains 19/19; external kit 10 cases; tests 23.
+- Still omitted from Python: assumptions/unknowns text. Other autonomous backlog remains (real-browser automation/hosted page, W3C VC, audit env-read/raw attestation, sandbox/guard signing, plugin sandbox, OMNI Electron CI, agent-deal, lock/SBOM/fuzz/reusable CI). npm unpublished; external ledger 0.
 ## 0.5.0 — 2026-12-27
 
 Python parity for omni-receipt ES256 (no wire/format change):

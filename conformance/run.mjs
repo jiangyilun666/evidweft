@@ -119,7 +119,10 @@ try {
   // 15 witness tamper
   const wkp = await writeKeyPair(join(tmp, 'witness')); const wk = loadPrivateKey(wkp.privateFile);
   let wlog = await appendWitness({ log: [], certificate: baseCert, key: wk, name: 'red-team-witness', now: NOW });
+  const wgood = JSON.parse(JSON.stringify(wlog));
+  writeFileSync(join(tmp, 'witness-good.json'), JSON.stringify(wgood, null, 2) + '\n');
   wlog = JSON.parse(JSON.stringify(wlog)); wlog[0].certificateDigest = '0'.repeat(64);
+  writeFileSync(join(tmp, 'witness-bad.json'), JSON.stringify(wlog, null, 2) + '\n');
   const wr = await verifyWitnessLog({ log: wlog, publicKey: wk.publicKey });
   record('tampered witness checkpoint', 'mutant', true, !wr.ok, wr.errors.map((e) => e.code).join(','));
   // 16 transparency tamper
@@ -131,6 +134,8 @@ try {
   const badLog = JSON.parse(JSON.stringify(tlog)); badLog.entries[0].certificateDigest = '1'.repeat(64);
   tr = await verifyTransparencyLog({ log: badLog, logPublicKey: lpub.publicKey, witnessKeys: [wk.publicKey], threshold: 1, expectedCertificateDigest: await certificateDigestOf(baseCert) });
   record('tampered transparency log entry', 'mutant', true, !tr.ok, tr.errors.map((e) => e.code).join(','));
+  writeFileSync(join(tmp, 'tlog-good.json'), JSON.stringify(tlog, null, 2) + '\n');
+  writeFileSync(join(tmp, 'tlog-bad.json'), JSON.stringify(badLog, null, 2) + '\n');
   const leaves = [await certificateDigestOf(baseCert), '1'.repeat(64), '2'.repeat(64)];
   const cp = await consistencyProof(leaves, 2);
   record('transparency consistency proof baseline', 'baseline', false, !(await verifyConsistencyProof(cp)), '');
@@ -161,6 +166,24 @@ try {
   writeFileSync(join(omniDir, 'evidence', omniRes.certificate.evidence[0].digest + '.json'), omniBytes);
   pr = spawnSync('python', ['verifiers/evidweft_verify.py', '--bundle', omniDir, '--public-key', 'examples/keys/demo-issuer.pub.json', '--trust-key', 'omni-receipt=examples/vendor/omni-receipt.keyring.json', '--now', NOW, '--json'], { cwd: ROOT, encoding: 'utf8' });
   record('python verifier: omni-receipt ES256 bundle parity', 'parity', false, pr.status !== 0, pr.stderr || '');
+  // Python witness parity: valid log accepted; tampered log rejected.
+  pr = spawnSync('python', ['verifiers/witness_verify.py', '--certificate-digest', await certificateDigestOf(baseCert), '--witness-log', join(tmp, 'witness-good.json'), '--witness-key', wkp.publicFile, '--json'], { cwd: ROOT, encoding: 'utf8' });
+  record('python verifier: witness log parity', 'parity', false, pr.status !== 0, pr.stderr || '');
+  pr = spawnSync('python', ['verifiers/witness_verify.py', '--certificate-digest', await certificateDigestOf(baseCert), '--witness-log', join(tmp, 'witness-bad.json'), '--witness-key', wkp.publicFile, '--json'], { cwd: ROOT, encoding: 'utf8' });
+  record('python verifier: tampered witness log rejects', 'parity', true, pr.status !== 0, pr.stderr || '');
+  // Python transparency parity: full log + cosignature + consistency proof; tampered entry rejects.
+  pr = spawnSync('python', ['verifiers/transparency_verify.py', '--log', join(tmp, 'tlog-good.json'), '--log-key', lk.publicFile, '--witness-key', wkp.publicFile, '--threshold', '1', '--certificate-digest', await certificateDigestOf(baseCert), '--json'], { cwd: ROOT, encoding: 'utf8' });
+  record('python verifier: transparency log parity', 'parity', false, pr.status !== 0, pr.stderr || '');
+  pr = spawnSync('python', ['verifiers/transparency_verify.py', '--log', join(tmp, 'tlog-bad.json'), '--log-key', lk.publicFile, '--witness-key', wkp.publicFile, '--threshold', '1', '--certificate-digest', await certificateDigestOf(baseCert), '--json'], { cwd: ROOT, encoding: 'utf8' });
+  record('python verifier: tampered transparency log rejects', 'parity', true, pr.status !== 0, pr.stderr || '');
+  // Consistency proof parity: two-entry log, Python verifies old→new proof.
+  const baseDigest = await certificateDigestOf(baseCert);
+  const tlog2 = await appendTransparency({ log: tlog, certificateDigest: 'a'.repeat(64), key: lkw, name: 'evidweft-log', now: NOW });
+  const cp2 = await consistencyProof([baseDigest, 'a'.repeat(64)], 1);
+  writeFileSync(join(tmp, 'tlog2.json'), JSON.stringify(tlog2, null, 2) + '\n');
+  writeFileSync(join(tmp, 'consistency2.json'), JSON.stringify(cp2, null, 2) + '\n');
+  pr = spawnSync('python', ['verifiers/transparency_verify.py', '--log', join(tmp, 'tlog2.json'), '--log-key', lk.publicFile, '--consistency', join(tmp, 'consistency2.json'), '--json'], { cwd: ROOT, encoding: 'utf8' });
+  record('python verifier: consistency proof parity', 'parity', false, pr.status !== 0, pr.stderr || '');
   // 18 browser-core module (run under Node; not a real browser)
   const web = await verifyBundleInBrowser({
     certificateText: readFileSync(join(B, 'certificate.json'), 'utf8'),

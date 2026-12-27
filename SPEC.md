@@ -1,6 +1,6 @@
 # Evidweft Specification v1 (preview)
 
-**Status:** draft / reference implementation 0.5.0 (2026-12-25, unaudited)
+**Status:** draft / reference implementation 0.6.0 (2026-12-25, unaudited)
 **Name:** Evidweft — evidence + weft (the cross-thread that binds a fabric).
 **Purpose:** a **Trust & Evidence Fabric** for AI agents: compose existing evidence
 artifacts into a signed, content-addressed **assurance certificate** (the evidence set is flat; since 0.2.0 optional claim `relations` form a DAG over claims; a full multi-evidence DAG and automatic truth arbitration remain roadmap) with explicit
@@ -262,7 +262,9 @@ registry; no legal determination.
   trustgate/mcp-audit/generic/agent-supply/omni-guard/agent-sandbox + policy
   subset + graph + revocation (freshness) + counter-evidence/resolutions;
   0.5.0 adds omni-receipt (pure-Python P-256 ES256 keyring + witness threshold);
-  separate `verifiers/dsse_verify.py` verifies DSSE; **not** witness/transparency,
+  separate `verifiers/dsse_verify.py` verifies DSSE; 0.6.0 adds
+  `verifiers/witness_verify.py` (witness log/quorum) and
+  `verifiers/transparency_verify.py` (full log + consistency proof); **not**
   assumptions text). **Browser verifier harness** exists
   (`verifiers/browser/`, ES module + HTML); CI tests the module under Node, **not
   in a real browser**, and there is no packaged browser-verifier bundle. Core
@@ -372,7 +374,7 @@ Signed Ed25519 list `{format, version, issuer, issuedAt, nextUpdateAt?, entries:
 - **Revocation freshness**: `verifyRevocationList` checks `issuedAt` (not future), `nextUpdateAt`, and `--revocation-max-age`; codes `E_REVOCATION_STALE`, `E_REVOCATION_NOT_YET_VALID`. Delegation chains gain `evidweft.delegation-revocations/v1` (`delegation-revoke`; `delegation-verify --revocations --revocation-key`) with head/root digest matching and freshness; `E_DELEGATION_REVOKED`.
 - **Transparency**: RFC 6962-style consistency proofs (`consistencyProof`/`verifyConsistencyProof`; `log-consistency`, `log-verify-consistency`; tested for all tree sizes 1..9); local equivocation detection (`findTransparencyEquivocation`; `log-equivocation`) for log-key conflicts at the same treeSize and witness-key cosignature conflicts. **No gossip transport**; detection only over supplied logs.
 - **omni-receipt ES256**: keyring format `evidweft.omni-receipt-keyring/v1` (supply Ed25519 + issuer/approver/guardAnchor/witness P-256 JWKs + witnessThreshold); `--trust-key omni-receipt=<keyring>` verifies receipt (`omni-receipt-v1:receipt:` + sha256(canonical(body))), approval (`…approval:`), guard anchor (`…guard-anchor:`), evidence witnesses (`…evidence-witness:`) and supply Ed25519. RFC 3161 token remains unverified. Legacy single key verifies supply only.
-- **Python parity**: `evidweft_verify.py` handles `--revocations`/`--revocation-key`/`--revocation-max-age`, `--counter-evidence`/`--counter-key`, `--counter-resolution`/`--resolution-key`; `verifiers/dsse_verify.py` independently verifies DSSE envelopes. Python still omits witness/transparency and assumptions text. (0.5.0 adds omni-receipt pure-Python ES256.)
+- **Python parity**: `evidweft_verify.py` handles `--revocations`/`--revocation-key`/`--revocation-max-age`, `--counter-evidence`/`--counter-key`, `--counter-resolution`/`--resolution-key`; `verifiers/dsse_verify.py` independently verifies DSSE envelopes. Python still omits assumptions text. (0.5.0 adds omni-receipt pure-Python ES256; 0.6.0 adds witness/transparency Python.)
 - **Guards**: `scripts/check-docs.mjs` (stale version debt/counts/suite separation) runs in CI; `upstream-heads.yml` nightly runs the cross-repo contract against sibling default branches; pinned SHAs updated. Tests 23; self-red-team 19 mutants; parity 7; external kit 10 cases unchanged; external ledger 0.
 
 ## 18. v0.5.0 additions — Python parity for omni-receipt ES256
@@ -380,3 +382,9 @@ Signed Ed25519 list `{format, version, issuer, issuedAt, nextUpdateAt?, entries:
 - Pure-Python P-256 ECDSA verify (stdlib only) in `verifiers/evidweft_verify.py`; keyring loader accepts `evidweft.omni-receipt-keyring/v1`.
 - Python implements the omni-receipt adapter: evidenceId/supplyDigest/guard audit chain/root/anchor/receipt digest/witness structure + supply Ed25519 + receipt/approval/guard-anchor/evidence-witness ES256 + witness threshold; compares recomputed facts+grade to certificate claims. RFC3161 token remains unverified; legacy single Ed25519 key remains supply-only.
 - Conformance parity: **8** checks (added Node-issued omni-receipt ES256 bundle → Python verify). Self-red-team mutants remain 19/19; external kit remains 10 cases; tests 23. Still omitted from Python: witness/transparency/assumptions text.
+
+## 19. v0.6.0 additions — Python parity for witness & transparency
+
+- `verifiers/witness_verify.py`: witness log verification (seq/prevHash/hash chain, pinned witness key, signature over hash, optional certificate digest presence) and quorum (distinct pinned keys/ids; all supplied logs must verify; threshold).
+- `verifiers/transparency_verify.py`: full log (entries, per-checkpoint Merkle roots, signed chained checkpoints, pinned log key, witness cosignature threshold on the latest checkpoint, certificate inclusion) and consistency-proof verification against the latest checkpoint.
+- Conformance parity: **13** checks (added witness pass/tamper, transparency pass/tamper, consistency proof). Self-red-team mutants remain 19/19; external kit remains 10 cases; tests 23. **Still omitted from Python: assumptions/unknowns text.**
