@@ -1,4 +1,4 @@
-# Evidweft threat model (v0.5.x, cumulative; preview, unaudited)
+# Evidweft threat model (v0.6.x, cumulative; preview, unaudited)
 
 This is a **preview** threat model, not a third-party audit. It states what the
 current code does and does not defend, so users do not over-read a certificate.
@@ -31,7 +31,7 @@ current code does and does not defend, so users do not over-read a certificate.
 
 ## 3. Threats, mitigations and residual risk
 
-| # | Threat | v0.5.x mitigation | Residual / not covered |
+| # | Threat | v0.6.x mitigation | Residual / not covered |
 |---|---|---|---|
 | T1 | Certificate/evidence tampering after issuance | certificate signature; evidence sha256 binding; claims recomputed and compared; adapter re-verification | compromised issuer key or verifier host |
 | T2 | Evidence issuer lies about facts | adapters re-check internal invariants (E2/E3); unknowns/counterEvidence mandatory; policy can require facts | E2/E3 prove integrity/signature, not truth; audit is static/synthetic; TrustGate decision replay not re-run by Evidweft |
@@ -91,7 +91,7 @@ conformance kit (10 cases) exist; neither is an audit or external validation.
 | T20 | Witness quorum collusion / duplicate counting | distinct pinned witness keys, every supplied log must verify, threshold; duplicate keys counted once | colluding witnesses can endorse; no gossip; local logs |
 | T21 | Transparency log split-view / equivocation | Merkle roots, signed chained checkpoints, witness cosignature threshold, full-prefix verification, consistency proofs, local equivocation detection (`log-equivocation`) | no gossip/network split-view detection; a log key can equivocate across logs you never see; witnesses can withhold |
 | T22 | Adapter over-claim (new adapters) | E2/E3 matrix explicit per adapter; unknown list in each claim; tamper tests; 0.4.0 omni-receipt ES256 verified via pinned keyring + witness threshold | RFC 3161 timestamp not verified; omni-guard report/agent-sandbox unsigned (anchor via keyring); agent-supply AST not re-run; keyring/guard honesty not proven |
-| T23 | Python/browser verifier gaps | documented coverage matrix; unsupported adapter fails closed; 0.4.0 Python adds revocation/counter-evidence/resolution + standalone DSSE verifier; 0.5.0 adds omni-receipt ES256 parity; parity tests | Python still omits witness/transparency/assumptions text; browser harness not run in a real browser in CI |
+| T23 | Python/browser verifier gaps | documented coverage matrix; unsupported adapter fails closed; 0.4.0 Python adds revocation/counter-evidence/resolution + standalone DSSE verifier; 0.5.0 adds omni-receipt ES256 parity; 0.6.0 adds witness/transparency + consistency Python parity; parity tests | Python still omits assumptions/unknowns text; browser harness not run in a real browser in CI |
 | T24 | Conformance suite mistaken for audit | RESULTS.md states self-red-team only; no third-party run/certification | third-party adoption/audit not yet exist |
 | T25 | npm/Sigstore absence mistaken for supply-chain provenance | docs explicitly state npm not published / no npm provenance; Sigstore workflow status separate | no npm credentials; Sigstore workflow must be run and verified; release key still maintainer-held |
 
@@ -109,3 +109,5 @@ conformance kit (10 cases) exist; neither is an audit or external validation.
 | T32 | ES256 keyring misuse / incomplete key set | pinned JWKs; every supplied witness verified; threshold; distinct count; legacy path marked as supply-only | RFC3161 token unverified; guard/supply honesty; keyring custody; key rotation/revocation for ES256 keys not modeled |
 
 | T33 | Python/Node divergence on omni-receipt ES256 | 0.5.0 independent pure-Python P-256 + keyring adapter; parity case Node issues → Python verifies | same-maintainer implementation; P-256/hash/JWK parsing could diverge on untested inputs; RFC3161 still unverified |
+
+| T34 | Python witness/transparency divergence | 0.6.0 independent stdlib `witness_verify.py` / `transparency_verify.py`; parity cases (valid/tampered/consistency) | same-maintainer implementation; Merkle/checkpoint edge cases beyond parity cases; no gossip |
