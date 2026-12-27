@@ -17,8 +17,8 @@ Two **different** suites live here — do not conflate their numbers:
    mutates the committed pass/fail bundles (tamper, re-sign, over-claim, stale,
    policy, revocation, counter-evidence, graph, witness/log, key mismatch) and
    checks this reference implementation rejects them; also checks Python parity
-   on the demo bundles and the browser-core module under Node. Result at 0.4.0:
-   **19/19 mutants rejected**, 7 parity checks, 0 unexpected. Maintainer-run;
+   on the demo bundles and the browser-core module under Node. Result at 0.5.0:
+   **19/19 mutants rejected**, 8 parity checks, 0 unexpected. Maintainer-run;
    **not** an external suite and **not** an audit.
 2. **External verifier conformance kit — 10 cases** (`cases/`, `verifier-harness.mjs`,
    `verifier-contract.md`): 8 core + 2 extended cases for **third-party**

@@ -5,7 +5,7 @@ gates, receipts and model/tool identity into a signed, content-addressed
 **assurance certificate** with explicit scope, assumptions, unknowns, freshness,
 delegation, continuity and disclosure primitives.
 
-> **Preview 0.4.0 — unaudited. Evidence is not truth.** Evidweft proves *who
+> **Preview 0.5.0 — unaudited. Evidence is not truth.** Evidweft proves *who
 > asserted what, over which exact bytes, with which recomputable claims, under
 > which assumptions and policy*. It does not prove a model's intent, replace a
 > runtime gate, or make a legal/compliance determination. Read
@@ -51,6 +51,12 @@ Three questions a certificate must keep separate:
 3. **Assurance & scope** — at what level, for which actions, with which
    assumptions, until when, and what remains unknown?
 
+## What is new in 0.5.0 — Python parity for omni-receipt ES256
+
+- **Pure-Python P-256 ECDSA verification** (stdlib only; no `cryptography` dependency) in `verifiers/evidweft_verify.py`; the Python verifier now independently re-verifies the **omni-receipt adapter** under the same keyring (`--trust-key omni-receipt=examples/vendor/omni-receipt.keyring.json`): supply Ed25519 + receipt/approval/guard-anchor/evidence-witness ES256 + witness threshold; facts/grade must match the Node certificate claims.
+- **Conformance parity** now 8 checks (added Node-issued omni-receipt ES256 bundle verified by Python); self-red-team remains **19/19 mutants**; external kit remains 10 cases; tests 23. This closes the "omni-receipt not covered by Python" gap; **witness/transparency/assumptions text remain Python gaps**, as do real-browser automation, W3C VC, audit raw-attestation/env-read, plugin sandbox/signature, OMNI Electron CI, agent-deal prototype, lock/SBOM/fuzz.
+- No wire/format change; release v0.5.0 (same signed-asset + Sigstore process). npm still not published; external validation ledger still 0.
+
 ## What is new in 0.4.0 — assurance hardening
 
 - **Counter-evidence resolution**: `evidweft resolve --certificate … --rebuttal … --decision accepted|rejected --statement … --key <resolver.key> --out …`; verify with `--counter-resolution <file> --resolution-key <pub>`. `rejected` closes the dispute (certificate can pass), `accepted` refutes the claim (`E_COUNTEREVIDENCE_ACCEPTED`), conflicting resolutions fail (`E_COUNTEREVIDENCE_RESOLUTION_CONFLICT`); no resolution = open (`E_COUNTEREVIDENCE_OPEN`). Still explicit adjudication by a pinned resolver key, **not automatic truth**.
@@ -58,8 +64,8 @@ Three questions a certificate must keep separate:
 - **Delegation revocation**: `delegation-revoke --chain … --key … --reason … --out …`; `delegation-verify --revocations … --revocation-key …` rejects revoked head/root (`E_DELEGATION_REVOKED`; freshness checks too).
 - **Transparency light-client proofs + equivocation detection**: `log-consistency --log … --old-size N --out proof.json` + `log-verify-consistency` (RFC 6962-style consistency proof, tested for all tree sizes 1..9); `log-equivocation --log … [--other-log …]` detects same log key signing conflicting roots at the same treeSize and same witness key cosigning conflicting roots. **No gossip transport**; equivocation detection only sees logs you supply.
 - **omni-receipt full ES256 verification via keyring**: `--trust-key omni-receipt=examples/vendor/omni-receipt.keyring.json` verifies supply Ed25519 + receipt/approval/guard-anchor/evidence-witness ES256 (P-256, DSSE-style domain prefixes) and witness threshold; RFC 3161 timestamp token remains **not verified**. Legacy single-key path still verifies only the embedded supply Ed25519 (documented below).
-- **Python parity expanded**: `evidweft_verify.py` now also checks revocation (incl. freshness), counter-evidence and resolutions; new `verifiers/dsse_verify.py` independently verifies DSSE/in-toto envelopes. Still omitted: omni-receipt adapter, witness/transparency, assumptions/unknowns text.
-- **Docs/CI guard**: `scripts/check-docs.mjs` in CI blocks stale version debt and suite-number conflation; `upstream-heads.yml` nightly job runs the pinned cross-repo contract against sibling default branches; pinned SHAs refreshed; tests **23**; self-red-team **19 mutants**; Python parity **7**; external kit **10 cases** (unchanged); external-validation ledger still **0 third-party**.
+- **Python parity expanded**: `evidweft_verify.py` now also checks revocation (incl. freshness), counter-evidence and resolutions; new `verifiers/dsse_verify.py` independently verifies DSSE/in-toto envelopes. 0.5.0 adds pure-Python P-256 ES256 verification for the omni-receipt adapter/keyring (supply Ed25519 + receipt/approval/guard-anchor/witness ES256 + threshold). Still omitted: witness/transparency, assumptions/unknowns text.
+- **Docs/CI guard**: `scripts/check-docs.mjs` in CI blocks stale version debt and suite-number conflation; `upstream-heads.yml` nightly job runs the pinned cross-repo contract against sibling default branches; pinned SHAs refreshed; tests **23**; self-red-team **19 mutants**; Python parity **8**; external kit **10 cases** (unchanged); external-validation ledger still **0 third-party**.
 
 ## What is new in 0.3.0 — standards & external-validation kit
 
@@ -357,8 +363,8 @@ SPEC.md / THREAT-MODEL.md / NAMING.md / SECURITY.md / CHANGELOG.md
 - TrustGate decision replay and MCP audit attestation/raw-artifact checks are
   **not** re-executed by Evidweft; those components remain authoritative.
 - **npm publication is not done**: `npm whoami` returns ENEEDAUTH in this environment; no token/scope credentials were available. `private: true`; a manual trusted-publishing workflow is in `.github/workflows/publish-npm.yml` (requires npm trusted-publisher configuration + credentials). The empty `evidweft` registry entry is not reserved; see [NAMING.md](NAMING.md). **Sigstore keyless signing** is provided as a separate workflow `.github/workflows/sigstore.yml`; check its run/release assets for the actual status — no npm provenance exists without an npm publish.
-- **Python verifier** covers trustgate/mcp-audit/generic/agent-supply/omni-guard/agent-sandbox + policy subset + graph + revocation (freshness) + counter-evidence/resolutions; separate `verifiers/dsse_verify.py` verifies DSSE; it does **not** cover omni-receipt, witness/transparency or assumption text. **Browser harness** is tested via its module under Node, not in a real browser.
-- **Two separate suites:** **self-red-team** = 19 mutants + 7 parity checks (`conformance/run.mjs`; maintainer-run); **external verifier conformance kit** = 10 cases (8 core + 2 extended; `conformance/cases/` + harness; Node 8/8 core, 10/10 extended; Python 8/8 core). Neither is an audit; **no third party has run/certified either**; external ledger remains **0**.
+- **Python verifier** covers trustgate/mcp-audit/generic/agent-supply/omni-guard/agent-sandbox/**omni-receipt (ES256 keyring)** + policy subset + graph + revocation (freshness) + counter-evidence/resolutions; separate `verifiers/dsse_verify.py` verifies DSSE; it does **not** cover witness/transparency or assumption text. **Browser harness** is tested via its module under Node, not in a real browser.
+- **Two separate suites:** **self-red-team** = 19 mutants + 8 parity checks (`conformance/run.mjs`; maintainer-run); **external verifier conformance kit** = 10 cases (8 core + 2 extended; `conformance/cases/` + harness; Node 8/8 core, 10/10 extended; Python 8/8 core). Neither is an audit; **no third party has run/certified either**; external ledger remains **0**.
 - **Transparency log** supports full-log verification, inclusion proofs, **light-client consistency proofs** and local **equivocation detection** (`log-equivocation`) across logs you supply; **no gossip transport / network split-view detection** and no automatic publishing. A log key can still equivocate across logs you never see; witnesses can collude/withhold. **Counter-evidence** now supports signed `resolve` (accepted/rejected) by a pinned resolver key; it is still adjudication by a key, not automatic truth, and no appeal workflow beyond signed resolutions. **Claim relations** are a DAG over claims only; the evidence set remains flat.
 - **Browser verifier**: the harness is an ES module + HTML; CI tests the module
   under Node, **not in a real browser**; there is no packaged browser-verifier

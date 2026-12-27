@@ -1,3 +1,10 @@
+## 0.5.0 — 2026-12-27
+
+Python parity for omni-receipt ES256 (no wire/format change):
+
+- Pure-Python P-256 ECDSA verification (stdlib only) + keyring loader in `verifiers/evidweft_verify.py`; Python independently re-verifies omni-receipt supply Ed25519 + receipt/approval/guard-anchor/evidence-witness ES256 + witness threshold and compares facts/grade to certificate claims. RFC 3161 still unverified; legacy single-key supply-only path preserved.
+- Conformance adds Python parity case (Node-issued omni-receipt ES256 bundle → Python verifies): parity 7 → **8**; self-red-team remains 19/19; external kit 10 cases; tests 23.
+- Still omitted from Python: witness/transparency/assumptions text. Other autonomous backlog remains (real-browser automation/hosted page, W3C VC, audit env-read/raw attestation, plugin sandbox/signature, OMNI Electron CI, agent-deal prototype, lock/SBOM/fuzz/reusable CI). npm still not published; external ledger 0.
 ## 0.4.0 — 2026-12-27
 
 Assurance-hardening release:

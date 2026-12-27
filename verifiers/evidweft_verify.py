@@ -76,6 +76,8 @@ def is_obj(v):
 
 def load_pub(path: str) -> dict:
     d = json.loads(Path(path).read_text(encoding="utf-8"))
+    if isinstance(d, dict) and d.get("format") == "evidweft.omni-receipt-keyring/v1":
+        return {"keyring": d, "publicKey": (d.get("supply") or {}).get("public_key"), "keyId": None}
     if isinstance(d, dict) and isinstance(d.get("publicKey"), str):
         return {"publicKey": d["publicKey"], "keyId": d.get("keyId")}
     if isinstance(d, dict) and isinstance(d.get("public_key"), str):
@@ -331,8 +333,211 @@ def analyze_agent_sandbox(art, digest, trust_key):
     return "sandbox.execution_evidence", facts, "E2"
 
 
+
+# ---------------- P-256 ES256 verification (stdlib only) -------------------
+_P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+_A = _P - 3
+_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+_G = (0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296,
+      0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5)
+_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+
+
+def _p_add(p, q):
+    if p is None:
+        return q
+    if q is None:
+        return p
+    x1, y1 = p; x2, y2 = q
+    if x1 == x2 and (y1 + y2) % _P == 0:
+        return None
+    if p == q:
+        lam = (3 * x1 * x1 + _A) * pow(2 * y1, -1, _P) % _P
+    else:
+        lam = (y2 - y1) * pow(x2 - x1, -1, _P) % _P
+    x3 = (lam * lam - x1 - x2) % _P
+    return (x3, (lam * (x1 - x3) - y1) % _P)
+
+
+def _p_mul(k, p):
+    out = None
+    while k:
+        if k & 1:
+            out = _p_add(out, p)
+        p = _p_add(p, p)
+        k >>= 1
+    return out
+
+
+def verify_es256(public_key_jwk, signature_b64: str, message) -> bool:
+    try:
+        if not isinstance(public_key_jwk, dict) or public_key_jwk.get("kty") != "EC" or public_key_jwk.get("crv") != "P-256":
+            return False
+        x = int.from_bytes(b64url_decode(public_key_jwk["x"]), "big")
+        y = int.from_bytes(b64url_decode(public_key_jwk["y"]), "big")
+        if (y * y - (x * x * x + _A * x + _B)) % _P != 0:
+            return False
+        sig = b64url_decode(signature_b64)
+        if len(sig) != 64:
+            return False
+        r = int.from_bytes(sig[:32], "big"); s = int.from_bytes(sig[32:], "big")
+        if not (1 <= r < _N and 1 <= s < _N):
+            return False
+        data = message.encode("utf-8") if isinstance(message, str) else message
+        z = int.from_bytes(hashlib.sha256(data).digest(), "big")
+        w = pow(s, -1, _N)
+        R = _p_add(_p_mul((z * w) % _N, _G), _p_mul((r * w) % _N, (x, y)))
+        return R is not None and R[0] % _N == r
+    except Exception:
+        return False
+
+
+GUARD_FIELDS = ['seq', 'prevHash', 'ts', 'type', 'actor', 'agent', 'action', 'service', 'resource', 'riskLevel', 'verdict', 'result', 'paramsMasked', 'reasonKeys', 'requestId', 'errorCode', 'approvalId', 'approver', 'fingerprint', 'note']
+
+
+def _guard_hash(ev):
+    o = {k: (ev.get(k) if ev.get(k) is not None else '') if k in ('requestId', 'errorCode', 'approvalId', 'approver', 'fingerprint', 'note') else ev.get(k) for k in GUARD_FIELDS}
+    if 'evidenceId' in ev and ev.get('evidenceId') is not None:
+        o['evidenceId'] = ev['evidenceId']
+    return canonical(o)
+
+
+def analyze_omni_receipt(art, digest, trust_key):
+    PREFIX = "agent-supply-v1:attestation:"
+    if not is_obj(art) or art.get("evidenceVersion") not in (1, 2):
+        raise ValueError("not an omni-receipt evidence pack")
+    p = art; ev_v = p["evidenceVersion"]
+    if not is_hex64(p.get("evidenceId")):
+        raise ValueError("evidenceId must be 64 lowercase hex")
+    supply = p.get("supply"); receipt = p.get("receipt"); guard = p.get("guard")
+    if not is_obj(supply) or not is_obj(receipt) or not is_obj(receipt.get("body")) or not is_obj(guard):
+        raise ValueError("supply/receipt/guard missing")
+    audit = guard.get("audit")
+    if not isinstance(audit, list):
+        raise ValueError("guard.audit must be an array")
+    sb = {k: v for k, v in supply.items() if k not in ("attestationDigest", "signature")}
+    supply_digest = sha256_hex(canonical(sb))
+    if supply.get("attestationDigest") != supply_digest:
+        raise ValueError("supply.attestationDigest mismatch")
+    body = receipt["body"]; action = body.get("action")
+    if not is_obj(action) or not isinstance(action.get("action"), str) or not isinstance(action.get("paramsFingerprint"), str):
+        raise ValueError("receipt.body.action missing action/paramsFingerprint")
+    evidence_id = sha256_hex(canonical({"action": action["action"], "paramsFingerprint": action["paramsFingerprint"], "supplyDigest": supply_digest}))
+    if evidence_id != p["evidenceId"]:
+        raise ValueError("evidenceId does not match receipt action + supplyDigest")
+    receipt_digest = sha256_hex(canonical(body))
+    if body.get("auditAnchor") != guard.get("root"):
+        raise ValueError("receipt.auditAnchor does not match guard.root")
+    prev = "0" * 64
+    for i, ev in enumerate(audit):
+        if not is_obj(ev) or ev.get("id") != "evt-%06d" % (i + 1) or ev.get("seq") != i + 1 or ev.get("prevHash") != prev:
+            raise ValueError(f"guard event {i + 1} id/seq/prev mismatch")
+        if sha256_hex(_guard_hash(ev)) != ev.get("hash"):
+            raise ValueError(f"guard event {i + 1} hash mismatch")
+        prev = ev["hash"]
+    guard_root = prev
+    if guard.get("root") != guard_root:
+        raise ValueError("guard.root mismatch")
+    evidence_events = [ev for ev in audit if ev.get("evidenceId") == p["evidenceId"]]
+    if not evidence_events:
+        raise ValueError("no guard event binds this evidenceId")
+    anchor = None; witness_count = 0; timestamp = False
+    if ev_v == 2:
+        anchor = guard.get("anchor")
+        if not is_obj(anchor) or anchor.get("anchorVersion") != 1:
+            raise ValueError("guard.anchor missing/unsupported")
+        if anchor.get("auditRoot") != guard_root:
+            raise ValueError("guard.anchor.auditRoot mismatch")
+        if anchor.get("chainLength") != len(audit):
+            raise ValueError("guard.anchor.chainLength mismatch")
+        if not isinstance(p.get("witnesses"), list) or not p["witnesses"]:
+            raise ValueError("v2 requires witnesses")
+        seen = set()
+        for i, w in enumerate(p["witnesses"]):
+            if not is_obj(w) or w.get("evidenceWitnessVersion") != 1 or w.get("kind") != "evidence-pack":
+                raise ValueError(f"witness {i + 1} malformed")
+            if w.get("evidenceId") != p["evidenceId"] or w.get("supplyDigest") != supply_digest or w.get("guardRoot") != guard_root or w.get("receiptDigest") != receipt_digest:
+                raise ValueError(f"witness {i + 1} does not agree on evidenceId/supply/guard/receipt")
+            wid = f"{w.get('witness', {}).get('keyId')}:{w.get('witness', {}).get('id')}"
+            if wid in seen:
+                raise ValueError(f"duplicate witness {wid}")
+            seen.add(wid)
+        witness_count = len(p["witnesses"]); timestamp = is_obj(p.get("timestamp"))
+    elif isinstance(p.get("witnesses"), list):
+        witness_count = len(p["witnesses"])
+
+    grade = "E2"; signature = "absent"; es = None
+    keyring = trust_key.get("keyring") if isinstance(trust_key, dict) else None
+    sig = supply.get("signature")
+    if is_obj(sig) and sig.get("alg") == "Ed25519":
+        if trust_key:
+            supply_key = keyring["supply"]["public_key"] if keyring else trust_key.get("publicKey")
+            if not supply_key:
+                raise ValueError("keyring missing supply Ed25519 key")
+            if not verify_ed25519(supply_key, PREFIX + supply_digest, sig.get("value", "")):
+                raise ValueError("embedded agent-supply signature verification failed")
+            if keyring:
+                if keyring["supply"].get("key_id") and sig.get("keyId") and keyring["supply"]["key_id"] != sig.get("keyId"):
+                    raise ValueError("embedded agent-supply keyId mismatch")
+            elif trust_key.get("keyId") and sig.get("keyId") and trust_key["keyId"] != sig.get("keyId"):
+                raise ValueError("embedded agent-supply keyId mismatch")
+            grade = "E3"; signature = "verified"
+        else:
+            signature = "not_checked"
+    if keyring:
+        es = {"supply": "verified", "receipt": "not_checked", "approval": "absent", "guardAnchor": "not_checked", "witnesses": 0, "timestamp": "not_checked"}
+        def check_es(jwk, esig, msg, label):
+            if not is_obj(esig) or esig.get("alg") != "ES256" or not isinstance(esig.get("value"), str):
+                raise ValueError(f"{label} ES256 signature missing")
+            if not verify_es256(jwk, esig["value"], msg):
+                raise ValueError(f"{label} ES256 signature verification failed")
+        if not is_obj(receipt.get("signature")) or receipt["signature"].get("alg") != "ES256":
+            raise ValueError("receipt ES256 signature missing")
+        if body.get("issuer", {}).get("keyId") and keyring["issuer"].get("keyId") and body["issuer"]["keyId"] != keyring["issuer"]["keyId"]:
+            raise ValueError("receipt issuer keyId mismatch")
+        check_es(keyring["issuer"]["publicKeyJwk"], receipt["signature"], "omni-receipt-v1:receipt:" + receipt_digest, "receipt"); es["receipt"] = "verified"
+        if body.get("approval") is not None:
+            ap = body["approval"]
+            if not is_obj(ap) or not is_obj(ap.get("payload")) or not is_obj(ap.get("signature")):
+                raise ValueError("malformed receipt approval")
+            if ap["payload"].get("approver", {}).get("keyId") and keyring["approver"].get("keyId") and ap["payload"]["approver"]["keyId"] != keyring["approver"]["keyId"]:
+                raise ValueError("approver keyId mismatch")
+            check_es(keyring["approver"]["publicKeyJwk"], ap["signature"], "omni-receipt-v1:approval:" + sha256_hex(canonical(ap["payload"])), "approval"); es["approval"] = "verified"
+        if anchor:
+            if anchor.get("signer", {}).get("keyId") and keyring["guardAnchor"].get("keyId") and anchor["signer"]["keyId"] != keyring["guardAnchor"]["keyId"]:
+                raise ValueError("guard anchor signer keyId mismatch")
+            ab = {k: v for k, v in anchor.items() if k != "signature"}
+            check_es(keyring["guardAnchor"]["publicKeyJwk"], anchor.get("signature"), "omni-receipt-v1:guard-anchor:" + sha256_hex(canonical(ab)), "guard anchor"); es["guardAnchor"] = "verified"
+        else:
+            es["guardAnchor"] = "absent"
+        if ev_v == 2:
+            pinned = {w["keyId"]: w["publicKeyJwk"] for w in keyring.get("witnesses", [])}
+            verified = set()
+            for w in p["witnesses"]:
+                wid = w.get("witness", {}).get("keyId")
+                if wid not in pinned:
+                    raise ValueError(f"witness {wid} not in keyring")
+                wb = {k: v for k, v in w.items() if k != "signature"}
+                check_es(pinned[wid], w.get("signature"), "omni-receipt-v1:evidence-witness:" + sha256_hex(canonical(wb)), f"witness {wid}")
+                verified.add(wid)
+            if len(verified) < keyring.get("witnessThreshold", 1):
+                raise ValueError("witness threshold not met")
+            es["witnesses"] = len(verified)
+    facts = {
+        "evidenceVersion": ev_v, "evidenceId": evidence_id, "supplyDigest": supply_digest, "guardRoot": guard_root,
+        "receiptDigest": receipt_digest, "supplyKind": supply.get("kind"), "supplyVerdict": supply.get("verdict"),
+        "receiptAction": action["action"], "receiptDecision": (body.get("decision") or {}).get("decision"),
+        "receiptOutcome": (body.get("outcome") or {}).get("status"), "guardEvents": len(audit),
+        "guardEventsForEvidence": len(evidence_events),
+        "anchor": {"anchorVersion": anchor.get("anchorVersion"), "chainLength": anchor.get("chainLength"), "signer": (anchor.get("signer") or {}).get("id")} if anchor else None,
+        "witnesses": witness_count, "timestampPresent": timestamp, "supplySignature": signature,
+        "es256": es if es else "not_checked",
+    }
+    return "receipt.evidence_pack", facts, grade
+
+
 ADAPTERS = {
-    "trustgate": analyze_trustgate, "mcp-audit": analyze_mcp_audit,
+    "trustgate": analyze_trustgate, "mcp-audit": analyze_mcp_audit, "omni-receipt": analyze_omni_receipt,
     "agent-supply": analyze_agent_supply, "omni-guard": analyze_omni_guard, "agent-sandbox": analyze_agent_sandbox,
 }
 
@@ -495,8 +700,6 @@ def verify_bundle(bundle_dir: str, public_key: str, trust_keys: dict, now: str |
                 mt = "application/json" if art is not None else "application/octet-stream"
                 prop, facts, grade = analyze_generic(art, e["digest"], trust_keys.get("generic"), mt)
                 facts["bytes"] = len(b)
-            elif e["adapter"] == "omni-receipt":
-                raise ValueError("omni-receipt adapter is not supported by the Python verifier; use the Node verifier")
             elif e["adapter"] in ADAPTERS:
                 if art is None:
                     raise ValueError("evidence is not valid JSON")

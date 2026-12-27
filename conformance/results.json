@@ -1,11 +1,11 @@
 {
   "format": "evidweft.conformance/v1",
-  "generatedAt": "2026-12-27T09:23:33.591Z",
+  "generatedAt": "2026-12-27T09:44:48.210Z",
   "suite": "red-team + parity",
   "baseline": 6,
   "mutants": 19,
   "mutantsRejected": 19,
-  "parityChecks": 7,
+  "parityChecks": 8,
   "failed": 0,
   "ok": true,
   "results": [
@@ -251,6 +251,14 @@
     },
     {
       "name": "python verifier: DSSE demo verifies",
+      "category": "parity",
+      "expected": "accept",
+      "actual": "accept",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "python verifier: omni-receipt ES256 bundle parity",
       "category": "parity",
       "expected": "accept",
       "actual": "accept",
