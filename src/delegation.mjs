@@ -3,7 +3,7 @@
 // Every link must be signed by the previous link's delegate key, and the child
 // scope must be a subset (attenuation) of the parent scope. No widening.
 import { canonical } from './canonical.mjs';
-import { sha256Hex, ed25519Sign, ed25519Verify } from './crypto.mjs';
+import { sha256Hex, ed25519Sign, ed25519Verify, keyIdFor } from './crypto.mjs';
 
 export const DELEGATION_FORMAT = 'evidweft.delegation/v1';
 const SCOPE_ARRAYS = ['actions', 'tools', 'resources', 'dataClasses'];
@@ -71,7 +71,7 @@ export async function issueDelegation({ parent = null, delegator, delegate, scop
  * Verify a chain. `rootPublicKey` pins the first delegator key. Returns
  * {ok, checks, errors, effective:{scope, expiresAt}, links, rootDigest, headDigest}.
  */
-export async function verifyDelegationChain({ chain, rootPublicKey, now }) {
+export async function verifyDelegationChain({ chain, rootPublicKey, now, revocations, revocationPublicKey, revocationMaxAgeSeconds }) {
   const errors = [];
   const add = (code, message, link) => errors.push({ code, message, ...(link !== undefined ? { link } : {}) });
   const checks = { format: false, signatures: false, linkage: false, attenuation: false, time: false, root: false };
@@ -107,10 +107,73 @@ export async function verifyDelegationChain({ chain, rootPublicKey, now }) {
   checks.signatures = signatures; checks.linkage = linkage; checks.attenuation = attenuation; checks.time = timeOk; checks.root = rootOk && !!rootPublicKey;
   checks.format = errors.every((e) => !e.code.startsWith('E_DELEGATION_FORMAT'));
   const last = chain[chain.length - 1];
+  // optional delegation revocation list (authenticated + freshness)
+  let revocationInfo = null;
+  if (revocations !== undefined && revocations !== null) {
+    const rv = await verifyDelegationRevocationList({ list: revocations, publicKey: revocationPublicKey, now, maxAgeSeconds: revocationMaxAgeSeconds });
+    if (!rv.ok) { for (const e of rv.errors) add(e.code, e.message); }
+    else {
+      revocationInfo = { checked: true, revoked: false, matched: null };
+      const hit = findDelegationRevocation(revocations, { headDigest: prevDigest, rootDigest: chain.length ? await delegationDigest(chain[0]) : null });
+      if (hit) { revocationInfo.revoked = true; revocationInfo.matched = hit; add('E_DELEGATION_REVOKED', `delegation chain revoked: ${hit.reason} (${hit.revokedAt})`); }
+    }
+  }
   return {
+    revocation: revocationInfo,
     ok: errors.length === 0, checks, errors, links: chain.length,
     effective: last ? { scope: last.scope, expiresAt: last.expiresAt, delegate: last.delegate } : null,
     rootDigest: chain.length ? await delegationDigest(chain[0]) : null,
     headDigest: prevDigest,
   };
+}
+
+// ---- Delegation revocation list (v0.4.0) ---------------------------------
+export const DELEGATION_REVOCATIONS_FORMAT = 'evidweft.delegation-revocations/v1';
+function isHex64(v) { return typeof v === 'string' && /^[0-9a-f]{64}$/.test(v); }
+export async function createDelegationRevocationList({ entries = [], key, issuerName = 'evidweft-delegation-revoker', issuedAt, nextUpdateAt }) {
+  if (!key || !key.jwk || !key.publicKey) throw new Error('delegation revocation signing key required');
+  const at = issuedAt || new Date().toISOString();
+  if (!Number.isFinite(Date.parse(at))) throw new Error('issuedAt invalid');
+  const clean = [];
+  for (const e of entries) {
+    if (!isObj(e) || !isHex64(e.headDigest) || typeof e.reason !== 'string' || !e.reason) throw new Error('entry needs headDigest (64 hex) and reason');
+    clean.push({ headDigest: e.headDigest, ...(isHex64(e.rootDigest) ? { rootDigest: e.rootDigest } : {}), reason: e.reason, revokedAt: e.revokedAt || at });
+  }
+  const body = {
+    format: DELEGATION_REVOCATIONS_FORMAT, version: 1,
+    issuer: { name: issuerName, keyId: key.keyId || await keyIdFor(key.publicKey), publicKey: key.publicKey },
+    issuedAt: at, ...(nextUpdateAt ? { nextUpdateAt } : {}), entries: clean,
+  };
+  const signature = await ed25519Sign(key.jwk, canonical(body));
+  return { ...body, signature: { alg: 'Ed25519', keyId: body.issuer.keyId, publicKey: key.publicKey, value: signature } };
+}
+export async function verifyDelegationRevocationList({ list, publicKey, now, maxAgeSeconds }) {
+  const errors = []; const add = (code, message) => errors.push({ code, message });
+  const checks = { format: false, signature: false, freshness: null };
+  if (!isObj(list) || list.format !== DELEGATION_REVOCATIONS_FORMAT || list.version !== 1) { add('E_DELEGATION_REVOCATION_FORMAT', 'not an evidweft.delegation-revocations/v1 list'); return { ok: false, checks, errors, entries: [] }; }
+  checks.format = true;
+  const unsigned = { ...list }; delete unsigned.signature;
+  if (!publicKey) add('E_DELEGATION_REVOCATION_KEY', 'a pinned delegation revocation public key is required');
+  if (!isObj(list.signature) || list.signature.alg !== 'Ed25519' || typeof list.signature.value !== 'string') add('E_DELEGATION_REVOCATION_SIGNATURE', 'signature malformed');
+  else if (publicKey) {
+    if (list.signature.publicKey !== publicKey) add('E_DELEGATION_REVOCATION_KEY', 'list signed by a different key than the pinned key');
+    else if (!(await ed25519Verify(publicKey, list.signature.value, canonical(unsigned)))) add('E_DELEGATION_REVOCATION_SIGNATURE', 'list signature invalid');
+    else checks.signature = true;
+  }
+  if (!Array.isArray(list.entries)) { add('E_DELEGATION_REVOCATION_FORMAT', 'entries must be an array'); checks.entries = []; return { ok: false, checks, errors, entries: [] }; }
+  for (const [i, e] of list.entries.entries()) if (!isObj(e) || !isHex64(e.headDigest)) add('E_DELEGATION_REVOCATION_FORMAT', `entry ${i + 1} invalid`);
+  if (now !== undefined) {
+    const nowMs = Date.parse(now); const issuedMs = Date.parse(list.issuedAt);
+    if (!Number.isFinite(nowMs) || !Number.isFinite(issuedMs)) add('E_DELEGATION_REVOCATION_FORMAT', 'issuedAt/now invalid');
+    else {
+      if (issuedMs > nowMs) add('E_DELEGATION_REVOCATION_NOT_YET_VALID', 'revocation list is from the future');
+      if (list.nextUpdateAt !== undefined) { const n = Date.parse(list.nextUpdateAt); if (!Number.isFinite(n)) add('E_DELEGATION_REVOCATION_FORMAT', 'nextUpdateAt invalid'); else if (nowMs > n) add('E_DELEGATION_REVOCATION_STALE', 'revocation list expired'); }
+      if (maxAgeSeconds !== undefined && (nowMs - issuedMs) / 1000 > maxAgeSeconds) add('E_DELEGATION_REVOCATION_STALE', 'revocation list too old');
+    }
+  }
+  return { ok: errors.length === 0, checks, errors, entries: list.entries };
+}
+export function findDelegationRevocation(list, { headDigest, rootDigest } = {}) {
+  if (!Array.isArray(list && list.entries)) return null;
+  return list.entries.find((e) => (headDigest && e.headDigest === headDigest) || (rootDigest && e.rootDigest === rootDigest) || (e.headDigest && headDigest && e.headDigest === headDigest)) || null;
 }

@@ -76,6 +76,13 @@ Core plus:
   existing claim; open counter-evidence rejects verification with
   `E_COUNTEREVIDENCE_OPEN`.
 
+> v0.4.0 additions (counter-evidence resolutions, revocation freshness
+> `--revocation-max-age`, delegation revocation, consistency proofs, equivocation
+> detection, omni-receipt ES256 keyring) are **not** part of the v1 Core/Extended
+> harness contract; they are tested by the reference implementation's self-red-team
+> and Python parity. See SPEC §17. External verifiers may add them as optional
+> extensions and report them separately.
+
 Witness logs, threshold witness quorums, transparency logs, delegation chains
 and DSSE export/verify are **not part of the v1 verify contract**; they have
 separate CLIs and are not exercised by this harness.

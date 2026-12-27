@@ -1,4 +1,4 @@
-# Evidweft threat model (v0.3.x, cumulative; preview, unaudited)
+# Evidweft threat model (v0.4.x, cumulative; preview, unaudited)
 
 This is a **preview** threat model, not a third-party audit. It states what the
 current code does and does not defend, so users do not over-read a certificate.
@@ -31,7 +31,7 @@ current code does and does not defend, so users do not over-read a certificate.
 
 ## 3. Threats, mitigations and residual risk
 
-| # | Threat | v0.3.x mitigation | Residual / not covered |
+| # | Threat | v0.4.x mitigation | Residual / not covered |
 |---|---|---|---|
 | T1 | Certificate/evidence tampering after issuance | certificate signature; evidence sha256 binding; claims recomputed and compared; adapter re-verification | compromised issuer key or verifier host |
 | T2 | Evidence issuer lies about facts | adapters re-check internal invariants (E2/E3); unknowns/counterEvidence mandatory; policy can require facts | E2/E3 prove integrity/signature, not truth; audit is static/synthetic; TrustGate decision replay not re-run by Evidweft |
@@ -65,7 +65,7 @@ independent third-party runs (currently 0).
 **Implemented (not non-goals):** revocation lists (signed, verifier-supplied;
 0.2.0+), Python/browser verifier harnesses with documented subsets, and the
 omni-receipt / agent-supply / omni-guard / agent-sandbox adapters (0.2.0+; E2/E3
-limits per SPEC §15.1). A self-red-team (16 mutants) and the external verifier
+limits per SPEC §15.1). A self-red-team (19 mutants) and the external verifier
 conformance kit (10 cases) exist; neither is an audit or external validation.
 
 ## 5. Operational guidance
@@ -86,15 +86,24 @@ conformance kit (10 cases) exist; neither is an audit or external validation.
 
 | # | Threat | Mitigation | Residual |
 |---|---|---|---|
-| T18 | Revoked certificate still accepted | signed revocation list + pinned `--revocation-key`; `E_REVOKED` | stale/suppressed list; no online/gossip/freshness oracle; list signer compromise |
-| T19 | Disputed claim passed off as settled | `contradicts` relation + signed open rebuttal → `disputed`, verification failure; policy flags | no adjudication/resolution; a rebuttal is merely a signed claim, may be false |
+| T18 | Revoked certificate still accepted | signed revocation list + pinned `--revocation-key`; `E_REVOKED`; 0.4.0 enforces `nextUpdateAt`/`--revocation-max-age` (`E_REVOCATION_STALE`) | stale/suppressed list still possible; no online/gossip oracle; list signer compromise |
+| T19 | Disputed claim passed off as settled | `contradicts` relation + signed open rebuttal → `disputed`, verification failure; 0.4.0 signed resolutions by pinned resolver key (accepted/rejected/conflict) | adjudication is by a key, not truth; resolver-key compromise; no appeal workflow beyond signed resolutions; a rebuttal may be false |
 | T20 | Witness quorum collusion / duplicate counting | distinct pinned witness keys, every supplied log must verify, threshold; duplicate keys counted once | colluding witnesses can endorse; no gossip; local logs |
-| T21 | Transparency log split-view / equivocation | Merkle roots, signed chained checkpoints, witness cosignature threshold, full-prefix verification | single log key can equivocate; no light-client consistency proof, no gossip/audit; witnesses can withhold |
-| T22 | Adapter over-claim (new adapters) | E2/E3 matrix explicit per adapter; unknown list in each claim; tamper tests | omni-receipt ES256 signatures/timestamp not verified; omni-guard/sandbox unsigned; agent-supply AST not re-run |
-| T23 | Python/browser verifier gaps | documented coverage matrix; unsupported adapter fails closed; parity tests on demo bundles | Python omits omni-receipt/revocation/counter-evidence/witness/transparency; browser harness not run in a real browser in CI |
+| T21 | Transparency log split-view / equivocation | Merkle roots, signed chained checkpoints, witness cosignature threshold, full-prefix verification, consistency proofs, local equivocation detection (`log-equivocation`) | no gossip/network split-view detection; a log key can equivocate across logs you never see; witnesses can withhold |
+| T22 | Adapter over-claim (new adapters) | E2/E3 matrix explicit per adapter; unknown list in each claim; tamper tests; 0.4.0 omni-receipt ES256 verified via pinned keyring + witness threshold | RFC 3161 timestamp not verified; omni-guard report/agent-sandbox unsigned (anchor via keyring); agent-supply AST not re-run; keyring/guard honesty not proven |
+| T23 | Python/browser verifier gaps | documented coverage matrix; unsupported adapter fails closed; 0.4.0 Python adds revocation/counter-evidence/resolution + standalone DSSE verifier; parity tests | Python still omits omni-receipt/witness/transparency/assumptions text; browser harness not run in a real browser in CI |
 | T24 | Conformance suite mistaken for audit | RESULTS.md states self-red-team only; no third-party run/certification | third-party adoption/audit not yet exist |
 | T25 | npm/Sigstore absence mistaken for supply-chain provenance | docs explicitly state npm not published / no npm provenance; Sigstore workflow status separate | no npm credentials; Sigstore workflow must be run and verified; release key still maintainer-held |
 
 | T26 | Interop over-claim (DSSE / in-toto / W3C VC / standards) | DSSE/in-toto export+verify implemented and tested; candidate profile explicitly marked non-standard; VC mapping proposal-only; no liaison/endorsement | not tested with third-party in-toto/DSSE tools; W3C VC not implemented; nothing submitted/registered; URN not registered |
 | T27 | External validation absent mistaken for adoption | `EXTERNAL-VALIDATION.md` ledger at **0**; separate self-red-team vs external kit; public call issue #3; independence rules | no control over third parties; no external review yet; external validation is the open gap |
-| T28 | Self-red-team / conformance numbers conflated | README/SPEC/conformance docs distinguish **16 mutants self-red-team** from **10 conformance cases (8 core + 2 extended)**; neither is certification | readers may still over-read a passing suite; no independent audit |
+| T28 | Self-red-team / conformance numbers conflated | README/SPEC/conformance docs distinguish **19 mutants self-red-team** from **10 conformance cases (8 core + 2 extended)**; neither is certification; `scripts/check-docs.mjs` enforces counts | readers may still over-read a passing suite; no independent audit |
+
+## 7. v0.4.0 additions (delta)
+
+| # | Threat | Mitigation | Residual |
+|---|---|---|---|
+| T29 | Stale revocation/delegation lists | `nextUpdateAt` + `--revocation-max-age`; future-dated rejected; delegation revocation list authenticated | no online/gossip/freshness oracle; revocation signer compromise; old verifier may ignore flags |
+| T30 | False "resolved" counter-evidence / resolver abuse | signed resolution binds certificate+rebuttal+claim; conflict detection; pinned resolver key; accepted → fail | resolver key is an authority; no appeal beyond signed resolutions; resolver can be wrong/compromised |
+| T31 | Light-client split-view / hidden fork | consistency proofs + local equivocation detection across supplied logs | no gossip/network split-view; unseen logs/forks; key rotation; single log key equivocation |
+| T32 | ES256 keyring misuse / incomplete key set | pinned JWKs; every supplied witness verified; threshold; distinct count; legacy path marked as supply-only | RFC3161 token unverified; guard/supply honesty; keyring custody; key rotation/revocation for ES256 keys not modeled |

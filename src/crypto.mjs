@@ -32,6 +32,21 @@ export async function generateKeyPair() {
   const publicJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
   return { privateJwk, publicJwk, publicKey: publicJwk.x, keyId: await keyIdFor(publicJwk.x) };
 }
+// ECDSA P-256 / SHA-256 (ES256) verification. Signature is IEEE-P1363 r||s
+// (64 bytes, base64url), matching WebCrypto's ECDSA verify input. The public key
+// is a JWK {kty:'EC', crv:'P-256', x, y}.
+export async function es256Verify(publicKeyJwk, signatureB64url, message) {
+  try {
+    if (!publicKeyJwk || publicKeyJwk.kty !== 'EC' || publicKeyJwk.crv !== 'P-256' || typeof publicKeyJwk.x !== 'string' || typeof publicKeyJwk.y !== 'string') return false;
+    const jwk = { kty: 'EC', crv: 'P-256', x: publicKeyJwk.x, y: publicKeyJwk.y, ext: true, key_ops: ['verify'] };
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    const sig = b64urlDecode(signatureB64url);
+    if (sig.length !== 64) return false;
+    const data = typeof message === 'string' ? te.encode(message) : message;
+    return (await crypto.subtle.verify({ name: 'ECDSA', hash: { name: 'SHA-256' } }, key, sig, data)) === true;
+  } catch { return false; }
+}
+
 export async function ed25519Sign(privateJwk, message) {
   const key = await crypto.subtle.importKey('jwk', privateJwk, { name: 'Ed25519' }, false, ['sign']);
   const data = typeof message === 'string' ? te.encode(message) : message;

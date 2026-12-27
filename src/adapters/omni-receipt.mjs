@@ -9,9 +9,13 @@
 // anchor, ES256 evidence-witness statements, RFC 3161 timestamp token. Those
 // remain omni-receipt's verifier's job (explicit unknowns).
 import { canonical } from '../canonical.mjs';
-import { sha256Hex, ed25519Verify } from '../crypto.mjs';
+import { sha256Hex, ed25519Verify, es256Verify } from '../crypto.mjs';
 
 export const name = 'omni-receipt';
+const RECEIPT_PREFIX = 'omni-receipt-v1:receipt:';
+const APPROVAL_PREFIX = 'omni-receipt-v1:approval:';
+const ANCHOR_PREFIX = 'omni-receipt-v1:guard-anchor:';
+const WITNESS_PREFIX = 'omni-receipt-v1:evidence-witness:';
 const GUARD_FIELDS = ['seq', 'prevHash', 'ts', 'type', 'actor', 'agent', 'action', 'service', 'resource', 'riskLevel', 'verdict', 'result', 'paramsMasked', 'reasonKeys', 'requestId', 'errorCode', 'approvalId', 'approver', 'fingerprint', 'note'];
 const PREFIX = 'agent-supply-v1:attestation:';
 function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
@@ -78,20 +82,73 @@ export async function analyze({ artifact, bytes, digest, trustKey }) {
     timestamp = isObj(p.timestamp);
   } else if (Array.isArray(p.witnesses)) witnessCount = p.witnesses.length;
 
-  // supply Ed25519 signature (E3)
+  // supply Ed25519 signature (E3) and optional full ES256 keyring verification.
   let grade = 'E2'; let signature = 'absent'; const unknowns = [];
+  const keyring = trustKey && trustKey.keyring ? trustKey.keyring : null;
+  let es = null;
   if (isObj(supply.signature) && supply.signature.alg === 'Ed25519') {
     if (trustKey) {
-      const ok = await ed25519Verify(trustKey.publicKey, supply.signature.value, PREFIX + supplyDigest);
+      const supplyKey = keyring ? keyring.supply && keyring.supply.public_key : trustKey.publicKey;
+      if (!supplyKey) throw new Error('omni-receipt keyring is missing the embedded agent-supply Ed25519 key');
+      const ok = await ed25519Verify(supplyKey, supply.signature.value, PREFIX + supplyDigest);
       if (!ok) throw new Error('embedded agent-supply signature verification failed');
-      if (trustKey.keyId && supply.signature.keyId && trustKey.keyId !== supply.signature.keyId) throw new Error('embedded agent-supply signature keyId does not match pinned key');
+      if (keyring) {
+        if (keyring.supply.key_id && supply.signature.keyId && keyring.supply.key_id !== supply.signature.keyId) throw new Error('embedded agent-supply signature keyId does not match keyring');
+      } else if (trustKey.keyId && supply.signature.keyId && trustKey.keyId !== supply.signature.keyId) throw new Error('embedded agent-supply signature keyId does not match pinned key');
       grade = 'E3'; signature = 'verified';
     } else { signature = 'not_checked'; unknowns.push('embedded agent-supply Ed25519 signature not verified (no --trust-key omni-receipt=... supplied)'); }
   } else unknowns.push('supply attestation is unsigned; E3 not available');
-  unknowns.push(
-    'ES256 receipt/approval signatures, ES256 guard audit anchor, ES256 evidence-witness signatures and RFC 3161 timestamp were NOT verified by Evidweft; use omni-receipt verifier',
-    'witness quorum threshold is a verifier policy in omni-receipt; this adapter checks structural agreement only',
-  );
+
+  if (keyring) {
+    if (!isObj(receipt.signature) || receipt.signature.alg !== 'ES256') throw new Error('omni-receipt receipt ES256 signature missing');
+    es = { supply: 'verified', receipt: 'not_checked', approval: 'absent', guardAnchor: 'not_checked', witnesses: 0, timestamp: 'not_checked' };
+    const checkEs = async (jwk, sig, msg, label) => {
+      if (!jwk || !isObj(sig) || sig.alg !== 'ES256' || typeof sig.value !== 'string') throw new Error(`${label} ES256 signature/key missing`);
+      if (!(await es256Verify(jwk, sig.value, msg))) throw new Error(`${label} ES256 signature verification failed`);
+    };
+    // receipt
+    if (receipt.body.issuer && keyring.issuer && keyring.issuer.keyId && receipt.body.issuer.keyId !== keyring.issuer.keyId) throw new Error('receipt issuer keyId does not match keyring');
+    await checkEs(keyring.issuer && keyring.issuer.publicKeyJwk, receipt.signature, RECEIPT_PREFIX + receiptDigest, 'receipt');
+    es.receipt = 'verified';
+    // approval (if present)
+    if (receipt.body.approval !== undefined && receipt.body.approval !== null) {
+      const ap = receipt.body.approval;
+      if (!isObj(ap) || !isObj(ap.payload) || !isObj(ap.signature)) throw new Error('malformed receipt approval');
+      if (ap.payload.approver && keyring.approver && keyring.approver.keyId && ap.payload.approver.keyId !== keyring.approver.keyId) throw new Error('approver keyId does not match keyring');
+      await checkEs(keyring.approver && keyring.approver.publicKeyJwk, ap.signature, APPROVAL_PREFIX + await sha256Hex(canonical(ap.payload)), 'approval');
+      es.approval = 'verified';
+    }
+    // guard audit anchor (v2)
+    if (anchor) {
+      if (anchor.signer && keyring.guardAnchor && keyring.guardAnchor.keyId && anchor.signer.keyId !== keyring.guardAnchor.keyId) throw new Error('guard anchor signer keyId does not match keyring');
+      const anchorBody = { ...anchor }; delete anchorBody.signature;
+      await checkEs(keyring.guardAnchor && keyring.guardAnchor.publicKeyJwk, anchor.signature, ANCHOR_PREFIX + await sha256Hex(canonical(anchorBody)), 'guard anchor');
+      es.guardAnchor = 'verified';
+    } else es.guardAnchor = 'absent';
+    // evidence witnesses: every supplied statement must verify under a pinned
+    // witness key; require distinct verified witnesses >= keyring.witnessThreshold.
+    if (p.evidenceVersion === 2) {
+      const pinned = new Map((keyring.witnesses || []).map((w) => [w.keyId, w.publicKeyJwk]));
+      const verified = new Set();
+      for (const w of p.witnesses) {
+        const wid = w.witness && w.witness.keyId;
+        const jwk = pinned.get(wid);
+        if (!jwk) throw new Error(`witness ${wid || '(unknown)'} is not in the pinned keyring`);
+        const bodyW = { ...w }; delete bodyW.signature;
+        await checkEs(jwk, w.signature, WITNESS_PREFIX + await sha256Hex(canonical(bodyW)), `witness ${wid}`);
+        verified.add(wid);
+      }
+      if (verified.size < (keyring.witnessThreshold || 1)) throw new Error(`only ${verified.size} distinct witnesses verified; threshold is ${keyring.witnessThreshold}`);
+      es.witnesses = verified.size;
+    }
+    if (p.timestamp) unknowns.push('RFC 3161 timestamp token was NOT verified by this adapter (structure only)');
+    unknowns.push('ES256 verification is under the pinned omni-receipt keyring; guard/supply honesty and witness independence are not proven');
+  } else {
+    unknowns.push(
+      'ES256 receipt/approval signatures, ES256 guard audit anchor, ES256 evidence-witness signatures and RFC 3161 timestamp were NOT verified by Evidweft; pass --trust-key omni-receipt=<keyring.json> for full signature checks or use the omni-receipt verifier',
+      'witness quorum threshold is a verifier policy in omni-receipt; this adapter checks structural agreement only',
+    );
+  }
   const facts = {
     evidenceVersion: p.evidenceVersion, evidenceId,
     supplyDigest, guardRoot, receiptDigest,
@@ -102,6 +159,7 @@ export async function analyze({ artifact, bytes, digest, trustKey }) {
     anchor: anchor ? { anchorVersion: anchor.anchorVersion, chainLength: anchor.chainLength, signer: anchor.signer && anchor.signer.id || null } : null,
     witnesses: witnessCount, timestampPresent: timestamp,
     supplySignature: signature,
+    ...(es ? { es256: es } : { es256: 'not_checked' }),
   };
   const claim = {
     id: `omni-receipt:receipt.evidence_pack:${digest.slice(0, 12)}`,
@@ -117,5 +175,5 @@ export async function analyze({ artifact, bytes, digest, trustKey }) {
     unknowns: unknowns.concat(['a verified pack is consistency under pinned keys, not proof that supply audit/guard were honest; a colluding quorum can endorse a fabricated pack']),
     counterEvidence: [],
   };
-  return { adapter: 'omni-receipt', grade, claims: [claim], verification: { method: 'omni-receipt-evidenceId+supplyDigest+guardChain+anchorLinkage+witnessStructure', signature }, assumptions: ['ES256 signatures and timestamp not verified'] };
+  return { adapter: 'omni-receipt', grade, claims: [claim], verification: { method: keyring ? 'omni-receipt-evidenceId+guardChain+supplyEd25519+receipt+approval+anchor+witnessES256' : 'omni-receipt-evidenceId+supplyDigest+guardChain+anchorLinkage+witnessStructure', signature }, assumptions: keyring ? ['full signature set verified except RFC 3161 timestamp; guard/supply honesty and witness independence not proven'] : ['ES256 signatures and timestamp not verified'] };
 }

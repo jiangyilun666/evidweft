@@ -34,6 +34,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+      - name: Docs consistency (counts, stale version debt, suite separation)
+        run: node scripts/check-docs.mjs
       - name: Unit + integration tests
         run: node --test
       - name: Demo verification (pass/fail/stale/drift/witness)
@@ -46,6 +48,7 @@ jobs:
           node conformance/verifier-harness.mjs --verifier "node bin/evidweft.mjs verify" --level core
           node conformance/verifier-harness.mjs --verifier "node bin/evidweft.mjs verify" --level extended
           node conformance/verifier-harness.mjs --verifier "python verifiers/evidweft_verify.py" --level core
+          python verifiers/dsse_verify.py --envelope examples/bundles/pass/attestation.intoto.json --public-key examples/keys/demo-issuer.pub.json
       - name: Python verifier (demo bundles)
         run: |
           python verifiers/evidweft_verify.py --bundle examples/bundles/pass \
@@ -81,28 +84,28 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jiangyilun666/trustgate
-          ref: 6a84ef048541c3af39f3cf39fd606ca31cdc6249
+          ref: 10f75237cff67e7363c81dae937312cf88dc2e3c
           path: trustgate
           persist-credentials: false
       - name: Check out middleware (pinned)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jiangyilun666/trustgate-middleware
-          ref: 8f4f251d28974a80c77e1292b1fcc9235d8e6c29
+          ref: 738077a16488f3cd9627fc5790fb8f6d9d0acee8
           path: trustgate-middleware
           persist-credentials: false
       - name: Check out audit (pinned)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jiangyilun666/mcp-tool-poisoning-audit
-          ref: fd06b403b8b6cf5062d7ad5e79e29d51eaff8b43
+          ref: f049a8e1e89e604420206d3adb0584c8c68d40fa
           path: mcp-tool-poisoning-audit
           persist-credentials: false
       - name: Check out agent-supply (pinned)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jiangyilun666/agent-supply
-          ref: cf108909f47e11866bdbd51d1362fa32ebb8e70c
+          ref: bd5354133d97b5e28ffed2630b5c8db6565a3b7b
           path: agent-supply
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

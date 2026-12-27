@@ -1,0 +1,72 @@
+name: Upstream heads compatibility (nightly, unpinned)
+
+# Drift detector: the required cross-repo job pins sibling SHAs. This separate
+# nightly/manual job runs the same contract against the current default branches
+# (trustgate main, middleware main, audit root, agent-supply main) so upstream
+# breakage is visible before updating pins. It is NOT a required PR check.
+on:
+  schedule:
+    - cron: "47 2 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: upstream-heads
+  cancel-in-progress: false
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out trustgate (main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jiangyilun666/trustgate
+          ref: main
+          path: trustgate
+          persist-credentials: false
+      - name: Check out middleware (main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jiangyilun666/trustgate-middleware
+          ref: main
+          path: trustgate-middleware
+          persist-credentials: false
+      - name: Check out audit (root)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jiangyilun666/mcp-tool-poisoning-audit
+          ref: root
+          path: mcp-tool-poisoning-audit
+          persist-credentials: false
+      - name: Check out agent-supply (main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jiangyilun666/agent-supply
+          ref: main
+          path: agent-supply
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Middleware real E2E against upstream TrustGate
+        working-directory: trustgate-middleware
+        env:
+          TRUSTGATE_DIR: ../trustgate
+          REQUIRE_TRUSTGATE: "1"
+        run: node --test test/integration.test.mjs
+      - name: Audit tests + benchmark + evidence verification against upstream
+        working-directory: mcp-tool-poisoning-audit
+        env:
+          AGENT_SUPPLY_SRC: ../agent-supply/src
+          PYTHONPATH: ../agent-supply/src
+        run: |
+          python -m unittest discover -s tests -v
+          python bench/benchmark.py
+          for s in notes-mcp notes-mcp-pro; do
+            python tools/verify_evidence.py --evidence evidence/$s/evidence.json --snapshot samples/$s --public-key results/keys/demo.pub --json
+          done
+          python tools/verify_evidence.py --evidence evidence/unsafe-ops/evidence.json --snapshot samples/unsafe-ops --json

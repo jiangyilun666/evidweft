@@ -33,3 +33,9 @@ invariants and treats raw artifacts/attestation as an explicit unknown.
 | `omni-guard.verification-report.json` | `omni-guard` root file (commit `4c16968`) | bounded verification report; unsigned; contentDigest checked. |
 
 All are synthetic/test fixtures; none is production evidence. Agent-supply/sandbox fixtures were generated from the local sibling checkouts at the commits above.
+
+## v0.4.0 additions
+
+| File | Source | Notes |
+|---|---|---|
+| `omni-receipt.keyring.json` | composed from `omni-receipt` `vectors/evidence-v2/keys/*.public.json` + `test-supply-signing.pub` (commit `c986cb1`) | test-only keyring: Ed25519 supply + P-256 issuer/approver/guard-anchor + 3 witnesses, threshold 3. Used for full omni-receipt ES256 verification; never production. |

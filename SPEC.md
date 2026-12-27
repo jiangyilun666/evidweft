@@ -1,6 +1,6 @@
 # Evidweft Specification v1 (preview)
 
-**Status:** draft / reference implementation 0.3.1 (2026-12-25, unaudited)
+**Status:** draft / reference implementation 0.4.0 (2026-12-25, unaudited)
 **Name:** Evidweft — evidence + weft (the cross-thread that binds a fabric).
 **Purpose:** a **Trust & Evidence Fabric** for AI agents: compose existing evidence
 artifacts into a signed, content-addressed **assurance certificate** (the evidence set is flat; since 0.2.0 optional claim `relations` form a DAG over claims; a full multi-evidence DAG and automatic truth arbitration remain roadmap) with explicit
@@ -231,7 +231,10 @@ registry; no legal determination.
 ## 13. Versioning & compatibility
 
 - `format` strings are versioned (`evidweft.certificate/v1`,
-  `evidweft.delegation/v1`, `evidweft.commitment/v1`, `evidweft.witness/v1`).
+  `evidweft.delegation/v1`, `evidweft.commitment/v1`, `evidweft.witness/v1`,
+  `evidweft.revocations/v1`, `evidweft.delegation-revocations/v1`,
+  `evidweft.transparency/v1`, `evidweft.counterevidence/v1`,
+  `evidweft.counterevidence-resolution/v1`; DSSE payload type `application/vnd.in-toto+json`).
 - Additive JSON fields are allowed within v1; consumers ignore unknown fields.
 - Breaking semantics require a new format/version; old certificates remain
   verifiable offline with their pinned keys.
@@ -247,23 +250,28 @@ registry; no legal determination.
 - Independence is declared; a single operator can produce an "independent-looking"
   certificate unless a separate witness/org is actually used.
 - **Revocation** exists as a signed list (`evidweft.revocations/v1`, 0.2.0+) verified
-  with `--revocations --revocation-key`; no online lookup, gossip or freshness
-  oracle — a stale/suppressed list is a real risk and revocation is not retroactive
-  proof of safety. Lifecycle: TTL + assumptions drift + revocation + witness
-  quorum/transparency checkpoints (full-log) + re-issue.
+  with `--revocations --revocation-key`; 0.4.0 enforces `nextUpdateAt` and optional
+  `--revocation-max-age` (`E_REVOCATION_STALE`/`E_REVOCATION_NOT_YET_VALID`).
+  There is still no online lookup, gossip or freshness oracle — a stale/suppressed
+  list is a real risk and revocation is not retroactive proof of safety.
+  Delegation chains also have a signed revocation list (0.4.0). Lifecycle: TTL +
+  assumptions drift + revocation + witness quorum/transparency checkpoints
+  (full-log + consistency proofs) + re-issue.
 - No ZK; disclosure primitive is commitment/reveal only.
 - **Python verifier** exists (`verifiers/evidweft_verify.py`; stdlib, subset:
   trustgate/mcp-audit/generic/agent-supply/omni-guard/agent-sandbox + policy
-  subset + graph; **not** omni-receipt, revocation, counter-evidence,
-  witness/transparency, assumptions text). **Browser verifier harness** exists
+  subset + graph + revocation (freshness) + counter-evidence/resolutions; separate
+  `verifiers/dsse_verify.py` verifies DSSE; **not** omni-receipt, witness/
+  transparency, assumptions text). **Browser verifier harness** exists
   (`verifiers/browser/`, ES module + HTML); CI tests the module under Node, **not
   in a real browser**, and there is no packaged browser-verifier bundle. Core
   modules use WebCrypto/`Uint8Array`; the CLI is Node >= 22.18.
 - Witness v1 is a local signed checkpoint log; 0.2.0 adds a threshold witness
-  quorum and a Merkle transparency log (`evidweft.transparency/v1`), but
-  verification is **full-log only**: no light-client consistency proof, no gossip/
-  split-view protection; a malicious witness or log key can sign false/equivocal
-  checkpoints; witnesses can collude or withhold.
+  quorum and a Merkle transparency log (`evidweft.transparency/v1`); 0.4.0 adds
+  **light-client consistency proofs** and **local equivocation detection**
+  (`log-equivocation`). There is still **no gossip transport / network split-view
+  detection**; a malicious witness or log key can sign false/equivocal checkpoints
+  in logs you never see; witnesses can collude or withhold.
 - Adapters are read-only transforms; they do not enforce policy, block actions,
   or write to the underlying systems. The E2/E3 per-adapter limits in §15.1 are
   normative: omni-receipt **ES256** receipt/approval/guard-anchor/witness
@@ -271,8 +279,11 @@ registry; no legal determination.
   are unsigned (E3 unsupported); TrustGate decision replay and MCP audit
   attestation/raw artifacts are not re-executed.
 - **Counter-evidence** is a signed rebuttal that blocks verification while open;
-  there is **no adjudication/resolution workflow**. **Claim relations** are a DAG
-  over claims only; no automatic truth arbitration.
+  0.4.0 adds signed **resolutions** (`accepted` → claim refuted / `rejected` →
+  certificate stands) by a pinned resolver key, with conflict detection. This is
+  explicit adjudication by a key, **not automatic truth**; there is no appeal
+  workflow beyond signed resolutions. **Claim relations** are a DAG over claims
+  only; no automatic truth arbitration.
 - **DSSE/in-toto** (`dsse-export`/`dsse-verify`) binds signer + subject digest to
   an embedded certificate; it does not re-run claim verification by itself, and
   has not been tested against an independent in-toto/DSSE implementation. The
@@ -297,8 +308,8 @@ registry; no legal determination.
 | mcp-audit | structure, verdict↔findings, quarantine, confidence | not supported | raw artifact hashes, audit attestation signature |
 | generic | none (hash-bound only, E1) | not supported | semantics |
 | agent-supply | digest, verdict/labels/summary consistency | Ed25519 over `agent-supply-v1:attestation:<digest>` (`--trust-key agent-supply`) | AST audit re-run |
-| omni-receipt | evidenceId, supply digest, guard audit chain/root, anchor linkage, receipt auditAnchor/digest, witness structural agreement | **only** embedded agent-supply Ed25519 (`--trust-key omni-receipt`) | ES256 receipt/approval/anchor/witness signatures, RFC 3161 timestamp, guard honesty, witness threshold |
-| omni-guard | report contentDigest (volatile fields excluded), schema/summary | not supported | unsigned report; guard audit anchor/receipts |
+| omni-receipt | evidenceId, supply digest, guard audit chain/root, anchor linkage, receipt auditAnchor/digest, witness structural agreement | **keyring** (`examples/vendor/omni-receipt.keyring.json`): supply Ed25519 + receipt/approval/guard-anchor/evidence-witness ES256 + witness threshold; legacy single Ed25519 key = supply only | RFC 3161 timestamp token, guard/supply honesty, witness independence |
+| omni-guard | report contentDigest (volatile fields excluded), schema/summary | not supported for the unsigned report; ES256 guard audit anchor is verified via the omni-receipt keyring | unsigned report; guard audit receipts |
 | agent-sandbox | v5 predicate/top-level consistency, code/policy hash linkage, degraded flag | not supported | kernel isolation; unsigned evidence |
 
 ### 15.2 Revocation (`evidweft.revocations/v1`)
@@ -324,7 +335,7 @@ Signed Ed25519 list `{format, version, issuer, issuedAt, nextUpdateAt?, entries:
 
 ### 15.6 Conformance / red-team
 
-`node conformance/run.mjs [--write]` is **self-red-teaming by this repo**: it runs **16 generated mutants** against the committed bundles (signature/claims/overclaim/evidence/missing key/stale/policy/revocation/counter-evidence/graph/witness/log), plus Python parity and browser-core module; `conformance/RESULTS.md` records results (**16/16 rejected**, maintainer run). It is **not** the external suite and **not** an audit. **Separate:** external verifier conformance kit — **10 cases** (8 core + 2 extended) in `conformance/cases/`, run by `conformance/verifier-harness.mjs` against any implementation; reference runs Node 8/8 core, 10/10 extended, Python 8/8 core. No third-party run/certification yet (§16).
+`node conformance/run.mjs [--write]` is **self-red-teaming by this repo**: it runs **19 generated mutants** against the committed bundles (signature/claims/overclaim/evidence/missing key/stale/policy/revocation/counter-evidence/graph/witness/log), plus Python parity and browser-core module; `conformance/RESULTS.md` records results (**19/19 rejected**, 7 parity checks; maintainer run). It is **not** the external suite and **not** an audit. **Separate:** external verifier conformance kit — **10 cases** (8 core + 2 extended) in `conformance/cases/`, run by `conformance/verifier-harness.mjs` against any implementation; reference runs Node 8/8 core, 10/10 extended, Python 8/8 core. No third-party run/certification yet (§16).
 
 ### 15.7 npm / Sigstore status
 
@@ -352,5 +363,13 @@ Signed Ed25519 list `{format, version, issuer, issuedAt, nextUpdateAt?, entries:
 - **0 independent third-party runs, 0 external audits, 0 third-party implementations** (ledger `EXTERNAL-VALIDATION.md`; call issue #3). Maintainer Node/Python/browser runs are not counted.
 - **npm not published**; no npm provenance; `private: true`; Sigstore keyless tarball signing is separate.
 - **Not implemented:** full multi-evidence DAG/truth arbitration, counter-evidence adjudication, light-client transparency consistency proof/gossip, ZK/encryption, real-browser automated verifier, W3C VC proof suite, `omni-model-sign`/`agent-contract` adapters, HSM/KMS/threshold issuance, third-party audit.
-- Self-red-team (16 mutants) and external conformance kit (10 cases) are separate; neither is external validation or certification.
+- Self-red-team (19 mutants) and external conformance kit (10 cases) are separate; neither is external validation or certification.
 
+## 17. v0.4.0 additions — assurance hardening
+
+- **Counter-evidence resolution** (`evidweft.counterevidence-resolution/v1`): signed by a pinned resolver key; binds certificate digest, claimId, rebuttal digest, decision (`accepted`|`rejected`), statement, resolvedAt. `verify --counter-resolution … --resolution-key …`: `rejected` closes (no open error); `accepted` → `E_COUNTEREVIDENCE_ACCEPTED`; unresolved → `E_COUNTEREVIDENCE_OPEN`; conflicting decisions → `E_COUNTEREVIDENCE_RESOLUTION_CONFLICT`; tamper/wrong key/binding fail closed. Policy `requireNoCounterEvidence` counts open + accepted.
+- **Revocation freshness**: `verifyRevocationList` checks `issuedAt` (not future), `nextUpdateAt`, and `--revocation-max-age`; codes `E_REVOCATION_STALE`, `E_REVOCATION_NOT_YET_VALID`. Delegation chains gain `evidweft.delegation-revocations/v1` (`delegation-revoke`; `delegation-verify --revocations --revocation-key`) with head/root digest matching and freshness; `E_DELEGATION_REVOKED`.
+- **Transparency**: RFC 6962-style consistency proofs (`consistencyProof`/`verifyConsistencyProof`; `log-consistency`, `log-verify-consistency`; tested for all tree sizes 1..9); local equivocation detection (`findTransparencyEquivocation`; `log-equivocation`) for log-key conflicts at the same treeSize and witness-key cosignature conflicts. **No gossip transport**; detection only over supplied logs.
+- **omni-receipt ES256**: keyring format `evidweft.omni-receipt-keyring/v1` (supply Ed25519 + issuer/approver/guardAnchor/witness P-256 JWKs + witnessThreshold); `--trust-key omni-receipt=<keyring>` verifies receipt (`omni-receipt-v1:receipt:` + sha256(canonical(body))), approval (`…approval:`), guard anchor (`…guard-anchor:`), evidence witnesses (`…evidence-witness:`) and supply Ed25519. RFC 3161 token remains unverified. Legacy single key verifies supply only.
+- **Python parity**: `evidweft_verify.py` handles `--revocations`/`--revocation-key`/`--revocation-max-age`, `--counter-evidence`/`--counter-key`, `--counter-resolution`/`--resolution-key`; `verifiers/dsse_verify.py` independently verifies DSSE envelopes. Python still omits omni-receipt, witness/transparency and assumptions text.
+- **Guards**: `scripts/check-docs.mjs` (stale version debt/counts/suite separation) runs in CI; `upstream-heads.yml` nightly runs the cross-repo contract against sibling default branches; pinned SHAs updated. Tests 23; self-red-team 19 mutants; parity 7; external kit 10 cases unchanged; external ledger 0.

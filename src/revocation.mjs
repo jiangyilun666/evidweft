@@ -30,7 +30,7 @@ export async function createRevocationList({ entries = [], key, issuerName = 'ev
   return { ...body, signature: { alg: 'Ed25519', keyId: body.issuer.keyId, publicKey: key.publicKey, value: signature } };
 }
 
-export async function verifyRevocationList({ list, publicKey }) {
+export async function verifyRevocationList({ list, publicKey, now, maxAgeSeconds }) {
   const errors = [];
   const add = (code, message) => errors.push({ code, message });
   const checks = { format: false, signature: false, entries: false };
@@ -43,6 +43,23 @@ export async function verifyRevocationList({ list, publicKey }) {
     if (list.signature.publicKey !== publicKey) add('E_REVOCATION_KEY', 'revocation list signed by a different key than the pinned revocation key');
     else if (!(await ed25519Verify(publicKey, list.signature.value, canonical(unsigned)))) add('E_REVOCATION_SIGNATURE', 'revocation list signature invalid');
     else checks.signature = true;
+  }
+  if (now !== undefined) {
+    const nowMs = Date.parse(now);
+    const issuedMs = Date.parse(list.issuedAt);
+    if (!Number.isFinite(nowMs) || !Number.isFinite(issuedMs)) add('E_REVOCATION_FORMAT', 'issuedAt/now is not a valid timestamp');
+    else {
+      if (issuedMs > nowMs) add('E_REVOCATION_NOT_YET_VALID', `revocation list issuedAt ${list.issuedAt} is in the future`);
+      if (list.nextUpdateAt !== undefined) {
+        const nextMs = Date.parse(list.nextUpdateAt);
+        if (!Number.isFinite(nextMs)) add('E_REVOCATION_FORMAT', 'nextUpdateAt is not a valid timestamp');
+        else if (nowMs > nextMs) add('E_REVOCATION_STALE', `revocation list expired at ${list.nextUpdateAt}`);
+      }
+      if (maxAgeSeconds !== undefined) {
+        if (!Number.isFinite(maxAgeSeconds) || maxAgeSeconds < 0) add('E_REVOCATION_FORMAT', 'maxAgeSeconds must be non-negative');
+        else if ((nowMs - issuedMs) / 1000 > maxAgeSeconds) add('E_REVOCATION_STALE', `revocation list age ${Math.floor((nowMs - issuedMs) / 1000)}s exceeds max ${maxAgeSeconds}s`);
+      }
+    }
   }
   if (!Array.isArray(list.entries)) add('E_REVOCATION_FORMAT', 'entries must be an array');
   else {

@@ -1,6 +1,6 @@
 # Security policy — Evidweft
 
-**Status:** preview 0.3.1, **not audited**. Do not deploy as a production trust
+**Status:** preview 0.4.0, **not audited**. Do not deploy as a production trust
 boundary without independent review and appropriate key management.
 
 ## Reporting
@@ -17,7 +17,10 @@ preview; no response SLA is claimed.
 - The threat model is [THREAT-MODEL.md](THREAT-MODEL.md). Key boundaries:
   - Evidence integrity/signature does not prove truth; TrustGate decision replay
     and MCP audit attestation/raw-artifact verification are **not** re-executed
-    by Evidweft.
+    by Evidweft. 0.4.0 adds omni-receipt ES256 via pinned keyring (RFC 3161
+    timestamp still not verified), counter-evidence resolutions, revocation
+    freshness, delegation revocation, consistency proofs and local equivocation
+    detection; these are pinned-key adjudication/checks, not truth.
   - `independence` is declared, not proven; witness v1 is a local signed log,
     not a distributed transparency log.
   - No revocation list, no ZK, no encryption; commitment/reveal is not
