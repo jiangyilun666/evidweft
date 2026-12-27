@@ -5,26 +5,35 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "23 2 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
-    name: test
+    name: test (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
       - name: Unit + integration tests
         run: node --test
       - name: Demo verification (pass/fail/stale/drift/witness)
@@ -58,5 +67,85 @@ jobs:
           node bin/evidweft.mjs witness-verify --log examples/bundles/pass/witness.jsonl \
             --public-key examples/keys/demo-witness.pub.json \
             --certificate examples/bundles/pass/certificate.json
+          node bin/evidweft.mjs dsse-verify --envelope examples/bundles/pass/attestation.intoto.json \
+            --public-key examples/keys/demo-issuer.pub.json
       - name: Package dry-run
         run: npm pack --dry-run
+
+  cross-repo:
+    name: cross-repo contract (pinned SHAs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out trustgate (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jiangyilun666/trustgate
+          ref: 6a84ef048541c3af39f3cf39fd606ca31cdc6249
+          path: trustgate
+          persist-credentials: false
+      - name: Check out middleware (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jiangyilun666/trustgate-middleware
+          ref: 8f4f251d28974a80c77e1292b1fcc9235d8e6c29
+          path: trustgate-middleware
+          persist-credentials: false
+      - name: Check out audit (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jiangyilun666/mcp-tool-poisoning-audit
+          ref: fd06b403b8b6cf5062d7ad5e79e29d51eaff8b43
+          path: mcp-tool-poisoning-audit
+          persist-credentials: false
+      - name: Check out agent-supply (pinned)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jiangyilun666/agent-supply
+          ref: cf108909f47e11866bdbd51d1362fa32ebb8e70c
+          path: agent-supply
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Middleware real E2E against pinned TrustGate (must not skip)
+        working-directory: trustgate-middleware
+        env:
+          TRUSTGATE_DIR: ../trustgate
+          REQUIRE_TRUSTGATE: "1"
+        run: node --test test/integration.test.mjs
+      - name: Audit tests + benchmark + evidence verification against pinned agent-supply
+        working-directory: mcp-tool-poisoning-audit
+        env:
+          AGENT_SUPPLY_SRC: ../agent-supply/src
+          PYTHONPATH: ../agent-supply/src
+        run: |
+          python -m unittest discover -s tests -v
+          python bench/benchmark.py
+          for s in notes-mcp notes-mcp-pro; do
+            python tools/verify_evidence.py --evidence evidence/$s/evidence.json --snapshot samples/$s --public-key results/keys/demo.pub --json
+          done
+          python tools/verify_evidence.py --evidence evidence/unsafe-ops/evidence.json --snapshot samples/unsafe-ops --json
+
+  all-green:
+    name: all-green
+    if: always()
+    needs: [test, cross-repo]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every required job to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ['NEEDS'])
+          bad = {k: v.get('result') for k, v in needs.items() if v.get('result') != 'success'}
+          if bad:
+              print('non-success required jobs:', bad, file=sys.stderr)
+              sys.exit(1)
+          print('all required jobs succeeded:', ', '.join(sorted(needs)))
+          PY
