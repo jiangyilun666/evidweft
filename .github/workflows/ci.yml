@@ -98,14 +98,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jiangyilun666/mcp-tool-poisoning-audit
-          ref: f049a8e1e89e604420206d3adb0584c8c68d40fa
+          ref: 4d2b7724a7a46da1e1ba18ecbddade68a8ce45ab
           path: mcp-tool-poisoning-audit
           persist-credentials: false
       - name: Check out agent-supply (pinned)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jiangyilun666/agent-supply
-          ref: bd5354133d97b5e28ffed2630b5c8db6565a3b7b
+          ref: 0588d96db8a11d6c3664f028cc85bb6849c8934f
           path: agent-supply
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

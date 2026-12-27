@@ -1,4 +1,4 @@
-# Evidweft threat model (v0.6.x, cumulative; preview, unaudited)
+# Evidweft threat model (v0.6.1, cumulative; preview, unaudited)
 
 This is a **preview** threat model, not a third-party audit. It states what the
 current code does and does not defend, so users do not over-read a certificate.
@@ -111,3 +111,5 @@ conformance kit (10 cases) exist; neither is an audit or external validation.
 | T33 | Python/Node divergence on omni-receipt ES256 | 0.5.0 independent pure-Python P-256 + keyring adapter; parity case Node issues → Python verifies | same-maintainer implementation; P-256/hash/JWK parsing could diverge on untested inputs; RFC3161 still unverified |
 
 | T34 | Python witness/transparency divergence | 0.6.0 independent stdlib `witness_verify.py` / `transparency_verify.py`; parity cases (valid/tampered/consistency) | same-maintainer implementation; Merkle/checkpoint edge cases beyond parity cases; no gossip |
+
+| T35 | Undeclared environment reads in skills | agent-supply 1.0.1 optional `env_read` + AST `ast-env-read`; benchmark gap-env-read detected | static analysis only; dynamic/obfuscated env access can evade; older manifests without env_read are treated as false; not runtime enforcement |

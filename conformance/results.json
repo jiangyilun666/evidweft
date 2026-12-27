@@ -1,6 +1,6 @@
 {
   "format": "evidweft.conformance/v1",
-  "generatedAt": "2026-12-27T10:10:17.700Z",
+  "generatedAt": "2026-12-27T10:34:42.237Z",
   "suite": "red-team + parity",
   "baseline": 6,
   "mutants": 19,

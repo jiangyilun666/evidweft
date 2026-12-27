@@ -18,8 +18,8 @@ for (const [name, text] of [['README.md', readme], ['SPEC.md', spec], ['THREAT-M
     if (text.includes(bad)) fail(`${name}: stale/contradictory marker "${bad}"`);
   }
 }
-if (!readme.includes('Preview 0.6.0')) fail('README.md: preview version is not 0.4.0');
-if (!spec.includes('reference implementation 0.6.0')) fail('SPEC.md: status version is not 0.4.0');
+if (!readme.includes('Preview 0.6.1')) fail('README.md: preview version is not 0.4.0');
+if (!spec.includes('reference implementation 0.6.1')) fail('SPEC.md: status version is not 0.4.0');
 for (const marker of ['23 tests', '19 mutants', '10 cases', 'Self-red-team', 'External verifier conformance kit', '0 independent third-party runs']) {
   if (!readme.includes(marker)) fail(`README.md: missing current marker "${marker}"`);
 }
@@ -27,6 +27,6 @@ for (const marker of ['23 tests', '19 mutants', '10 cases', 'Self-red-team', 'Ex
   if (!conf.includes(marker)) fail(`conformance/README.md: missing current marker "${marker}"`);
 }
 if (!ext.includes('0 independent third-party runs')) fail('EXTERNAL-VALIDATION.md: ledger marker missing');
-if (!/0\.6\.0/.test(ext)) fail('EXTERNAL-VALIDATION.md: update as-of version to 0.6.0');
+if (!/0\.6\.1/.test(ext)) fail('EXTERNAL-VALIDATION.md: update as-of version to 0.6.1');
 if (errors.length) { console.error('DOCS CHECK FAILED:\n- ' + errors.join('\n- ')); process.exit(1); }
 console.log('docs consistency OK: versions, counts, suite separation, no stale debt');
