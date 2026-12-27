@@ -1,6 +1,6 @@
 # External validation — status and invitation
 
-**Current status (2026-12-27, Evidweft 0.4.0): 0 independent third-party runs, 0 external audits,
+**Current status (2026-12-27, Evidweft 0.5.0): 0 independent third-party runs, 0 external audits,
 0 third-party implementations.** Everything in this repository is authored and
 tested by the maintainer; the Python and browser verifiers are second
 implementations by the same maintainer (not independent parties). We say this up

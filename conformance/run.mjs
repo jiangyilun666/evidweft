@@ -152,6 +152,15 @@ try {
   record('python verifier: open counter-evidence rejects', 'parity', true, pr.status !== 0, pr.stderr || '');
   pr = spawnSync('python', ['verifiers/dsse_verify.py', '--envelope', 'examples/bundles/pass/attestation.intoto.json', '--public-key', 'examples/keys/demo-issuer.pub.json', '--json'], { cwd: ROOT, encoding: 'utf8' });
   record('python verifier: DSSE demo verifies', 'parity', false, pr.status !== 0, pr.stderr || '');
+  // Python parity for the omni-receipt ES256 adapter (Node issues; Python independently verifies).
+  const omniBytes = readFileSync(resolve(ROOT, 'examples/vendor/omni-receipt.evidence-pack.json'));
+  const omniKr = loadPublicKey(resolve(ROOT, 'examples/vendor/omni-receipt.keyring.json'));
+  const omniRes = await issueCertificate({ subject: { type: 'agent', id: 'omni-receipt-demo' }, evidence: [{ adapter: 'omni-receipt', bytes: omniBytes }], key: ISSUER_KEY, now: NOW, validForSeconds: 86400, trustKeys: { 'omni-receipt': omniKr } });
+  const omniDir = join(tmp, 'omni'); mkdirSync(join(omniDir, 'evidence'), { recursive: true });
+  writeFileSync(join(omniDir, 'certificate.json'), JSON.stringify(omniRes.certificate, null, 2) + '\n');
+  writeFileSync(join(omniDir, 'evidence', omniRes.certificate.evidence[0].digest + '.json'), omniBytes);
+  pr = spawnSync('python', ['verifiers/evidweft_verify.py', '--bundle', omniDir, '--public-key', 'examples/keys/demo-issuer.pub.json', '--trust-key', 'omni-receipt=examples/vendor/omni-receipt.keyring.json', '--now', NOW, '--json'], { cwd: ROOT, encoding: 'utf8' });
+  record('python verifier: omni-receipt ES256 bundle parity', 'parity', false, pr.status !== 0, pr.stderr || '');
   // 18 browser-core module (run under Node; not a real browser)
   const web = await verifyBundleInBrowser({
     certificateText: readFileSync(join(B, 'certificate.json'), 'utf8'),
